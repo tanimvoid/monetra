@@ -22,9 +22,7 @@ export default async function AuthLayout({ children }: { children: ReactNode }) 
 
       <main className="mx-auto w-full max-w-sm my-auto py-8">{children}</main>
 
-      <footer className="mx-auto w-full max-w-sm text-center text-xs text-muted-foreground">
-        Encrypted sessions · MongoDB persistence
-      </footer>
+      <div className="h-4" />
     </div>
   );
 }

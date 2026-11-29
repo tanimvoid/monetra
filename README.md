@@ -1,5 +1,7 @@
 # Monetra — Personal Expense Tracker & Finance Management
 
+**Live Demo:** [monetra-indol.vercel.app](https://monetra-indol.vercel.app/)
+
 Monetra is a full-stack personal finance management web application built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, **shadcn/ui**, **Better Auth**, **MongoDB**, and **Recharts**.
 
 Designed with an information-dense, restrained product interface inspired by Linear, Raycast, Wise, and Stripe Dashboard, Monetra stores all financial records persistently in MongoDB using integer minor units (paise/cents) to eliminate floating-point rounding drift.
