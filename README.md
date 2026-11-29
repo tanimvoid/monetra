@@ -35,10 +35,11 @@ Designed with an information-dense, restrained product interface inspired by Lin
 - **Bidirectional Sync**: Editing or deleting a linked transaction automatically recalculates the planned item's spent and remaining amounts.
 - **Copy Previous Month**: Duplicate the prior month's planned list into a target month in one click.
 
-### 4. Budgets (`/budgets`)
+### 4. Budgets & Selective Link Sharing (`/budgets`, `/share/[token]`)
 - Create **Overall Monthly**, **Category-wise Monthly**, and **Yearly** budgets.
 - Real-time spent calculation via MongoDB aggregation, remaining balance, and configurable alert thresholds (default 80% warning, 100% exceeded).
 - View current month budgets or browse full budget history across months and years.
+- **Selective Shareable Links**: Generate read-only `/share/[token]` links from Budgets or Monthly Planner, picking exact budgets and/or planned items to share, controlling visibility of spent progress, summary totals, and notes, with optional link expiration and instant revocation.
 
 ### 5. Categories (`/categories`)
 - Pre-seeded with **16 default Expense categories** (`Food & Dining`, `Transportation`, `Housing`, `Shopping`, `Health & Medical`, `Education`, `Entertainment`, `Personal Care`, `Family & Personal`, `Travel`, `Finance`, `Business & Work`, `Other`, `WiFi & Internet`, `Mobile Recharge`, `Subscriptions`) with subcategories, plus **9 default Income categories**.

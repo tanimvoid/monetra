@@ -12,10 +12,12 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Share2,
   SkipForward,
   Trash2,
   Wallet,
 } from "lucide-react";
+import { ShareBudgetDialog } from "@/components/shared/share-budget-dialog";
 import { useFinance } from "@/components/providers/finance-context";
 import { PAYMENT_METHODS } from "@/lib/constants";
 import { formatCurrency, fromMinorUnits } from "@/lib/currency";
@@ -144,6 +146,7 @@ export default function MonthlyPlannerPage() {
   // Delete confirmation
   const [deleteTarget, setDeleteTarget] = useState<PlannedExpenseDTO | null>(null);
   const [copying, setCopying] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
 
   const activeAccounts = useMemo(
     () => accounts.filter((a) => a.status === "active"),
@@ -490,6 +493,15 @@ export default function MonthlyPlannerPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 gap-1.5 text-xs"
+            onClick={() => setShareOpen(true)}
+          >
+            <Share2 className="size-3.5" />
+            Share via Link
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -1384,6 +1396,14 @@ export default function MonthlyPlannerPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <ShareBudgetDialog
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        year={planYear}
+        month={planMonth}
+        currency={currency}
+      />
     </div>
   );
 }

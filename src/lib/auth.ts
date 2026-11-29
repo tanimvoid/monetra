@@ -60,6 +60,7 @@ export const auth = betterAuth({
           authDb.collection("budgets").deleteMany({ userId: user.id }),
           authDb.collection("recurring_transactions").deleteMany({ userId: user.id }),
           authDb.collection("planned_expenses").deleteMany({ userId: user.id }),
+          authDb.collection("budget_shares").deleteMany({ userId: user.id }),
           authDb.collection("financial_accounts").deleteMany({ userId: user.id }),
           authDb.collection("categories").deleteMany({ userId: user.id }),
           authDb.collection("audit_logs").deleteMany({ userId: user.id }),

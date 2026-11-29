@@ -82,6 +82,7 @@ export async function POST(req: NextRequest) {
     db.collection("budgets").deleteMany({ userId }),
     db.collection("recurring_transactions").deleteMany({ userId }),
     db.collection("planned_expenses").deleteMany({ userId }),
+    db.collection("budget_shares").deleteMany({ userId }),
     db.collection("financial_accounts").deleteMany({ userId }),
     db.collection("categories").deleteMany({ userId }),
     db.collection("audit_logs").deleteMany({ userId }),

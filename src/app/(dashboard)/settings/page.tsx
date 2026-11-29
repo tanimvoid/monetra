@@ -533,6 +533,7 @@ export default function SettingsPage() {
                 category: "Categories",
                 budget: "Budgets",
                 planner: "Monthly Planner",
+                share: "Share Links",
                 account: "Accounts",
                 recurring: "Recurring",
                 preferences: "Preferences",

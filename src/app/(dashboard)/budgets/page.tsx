@@ -8,8 +8,10 @@ import {
   Loader2,
   Pencil,
   Plus,
+  Share2,
   Trash2,
 } from "lucide-react";
+import { ShareBudgetDialog } from "@/components/shared/share-budget-dialog";
 import { useFinance } from "@/components/providers/finance-context";
 import { formatCurrency, fromMinorUnits } from "@/lib/currency";
 import type { BudgetDTO } from "@/types/finance";
@@ -57,6 +59,7 @@ export default function BudgetsPage() {
     () => getCachedData<BudgetDTO[]>(budgetsUrl) ?? []
   );
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [editing, setEditing] = useState<BudgetDTO | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<BudgetDTO | null>(null);
 
@@ -206,10 +209,21 @@ export default function BudgetsPage() {
           </div>
         </div>
 
-        <Button size="sm" className="h-8 gap-1.5 text-xs" onClick={openCreate}>
-          <Plus className="size-3.5" />
-          New Budget
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 gap-1.5 text-xs"
+            onClick={() => setShareOpen(true)}
+          >
+            <Share2 className="size-3.5" />
+            Share via Link
+          </Button>
+          <Button size="sm" className="h-8 gap-1.5 text-xs" onClick={openCreate}>
+            <Plus className="size-3.5" />
+            New Budget
+          </Button>
+        </div>
       </div>
 
       {budgets.length === 0 ? (
@@ -488,6 +502,14 @@ export default function BudgetsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <ShareBudgetDialog
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        year={year}
+        month={month}
+        currency={preferences.defaultCurrency || "INR"}
+      />
     </div>
   );
 }

@@ -8,6 +8,7 @@ export type AuditEntityType =
   | "account"
   | "recurring"
   | "planner"
+  | "share"
   | "preferences"
   | "user";
 

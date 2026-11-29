@@ -213,3 +213,28 @@ export const plannedExpenseSchema = z.object({
   priority: z.enum(["essential", "planned", "optional"]).default("planned"),
   notes: z.string().trim().max(500).optional().default(""),
 });
+
+export const createShareSchema = z
+  .object({
+    title: z.string().trim().min(1, "Share title is required").max(100),
+    note: z.string().trim().max(400).optional().default(""),
+    year: z.number().int().min(2000).max(2100),
+    month: z.number().int().min(1).max(12),
+    selectedBudgetIds: z.array(z.string()).default([]),
+    selectedPlanIds: z.array(z.string()).default([]),
+    options: z
+      .object({
+        showSpent: z.boolean().default(true),
+        showTotals: z.boolean().default(true),
+        showNotes: z.boolean().default(false),
+      })
+      .default({ showSpent: true, showTotals: true, showNotes: false }),
+    expiresInDays: z.number().int().min(1).max(365).nullable().optional(),
+  })
+  .refine(
+    (d) => d.selectedBudgetIds.length > 0 || d.selectedPlanIds.length > 0,
+    {
+      message: "Select at least one budget or planned item to share",
+      path: ["selectedBudgetIds"],
+    }
+  );

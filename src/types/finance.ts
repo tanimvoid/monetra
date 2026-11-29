@@ -182,6 +182,28 @@ export interface PlannedExpenseDTO {
   updatedAt: string;
 }
 
+export interface BudgetShareOptions {
+  showSpent: boolean;
+  showTotals: boolean;
+  showNotes: boolean;
+}
+
+export interface BudgetShareDTO {
+  id: string;
+  token: string;
+  title: string;
+  note: string;
+  year: number;
+  month: number;
+  selectedBudgetIds: string[];
+  selectedPlanIds: string[];
+  options: BudgetShareOptions;
+  expiresAt: string | null;
+  isActive: boolean;
+  viewCount: number;
+  createdAt: string;
+}
+
 export interface UserPreferencesDTO {
   defaultCurrency: string;
   dateFormat: string;
