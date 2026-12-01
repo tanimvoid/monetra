@@ -134,12 +134,12 @@ export const DEFAULT_INCOME_CATEGORIES: DefaultCategorySeed[] = [
 ];
 
 export const PAYMENT_METHODS = [
+  "Cash",
   "UPI",
   "Debit Card",
   "Credit Card",
   "Bank Transfer",
   "Net Banking",
-  "Cash",
   "Digital Wallet",
   "Cheque",
   "Other",

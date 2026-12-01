@@ -83,7 +83,7 @@ export default function RecurringPage() {
   const [categoryId, setCategoryId] = useState("");
   const [accountId, setAccountId] = useState("");
   const [toAccountId, setToAccountId] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<string>(PAYMENT_METHODS[3]);
+  const [paymentMethod, setPaymentMethod] = useState<string>("Bank Transfer");
   const [frequency, setFrequency] = useState<RecurrenceFrequency>("monthly");
   const [customIntervalDays, setCustomIntervalDays] = useState("30");
   const [startDate, setStartDate] = useState(format(new Date(), "yyyy-MM-dd"));
@@ -121,7 +121,7 @@ export default function RecurringPage() {
     );
     setAccountId(activeAccounts[0]?.id ?? "");
     setToAccountId("");
-    setPaymentMethod(PAYMENT_METHODS[3]);
+    setPaymentMethod("Bank Transfer");
     setFrequency("monthly");
     setCustomIntervalDays("30");
     setStartDate(format(new Date(), "yyyy-MM-dd"));
@@ -601,7 +601,7 @@ export default function RecurringPage() {
                   <Label className="text-xs">Payment method</Label>
                   <Select
                     value={paymentMethod}
-                    onValueChange={(v) => setPaymentMethod(v ?? PAYMENT_METHODS[3])}
+                    onValueChange={(v) => setPaymentMethod(v ?? "Bank Transfer")}
                   >
                     <SelectTrigger className="w-full">
                       <SelectValue />

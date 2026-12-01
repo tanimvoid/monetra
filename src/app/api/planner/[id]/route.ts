@@ -134,7 +134,7 @@ export async function PATCH(
             subcategory: planned.subcategory ?? "",
             accountId: fallbackAccountId,
             date: body?.date ? new Date(body.date) : new Date(),
-            paymentMethod: body?.paymentMethod || "UPI",
+            paymentMethod: body?.paymentMethod || "Cash",
             description:
               typeof body?.notes === "string" && body.notes.trim()
                 ? body.notes.trim()
