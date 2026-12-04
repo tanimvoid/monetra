@@ -66,7 +66,23 @@ interface DebtsResponse {
 }
 
 type FilterTab = "all" | "receivable" | "payable" | "settled";
-type ViewMode = "person" | "list";
+type ViewMode = "person" | "list" | "transactions";
+type TxGroupingMode = "all" | "person";
+type TxActivityFilter = "all" | "payments" | "initial";
+
+interface DebtTxEvent {
+  id: string;
+  debtId: string;
+  personKey: string;
+  personName: string;
+  title: string;
+  direction: DebtDirection;
+  eventType: "lent" | "borrowed" | "received" | "paid_back";
+  amountMinor: number;
+  currency: string;
+  date: string;
+  note: string;
+}
 
 interface PersonGroup {
   key: string;
@@ -101,6 +117,9 @@ export default function DebtsPage() {
   const [loading, setLoading] = useState(!cached);
   const [filterTab, setFilterTab] = useState<FilterTab>("all");
   const [viewMode, setViewMode] = useState<ViewMode>("person");
+  const [txGrouping, setTxGrouping] = useState<TxGroupingMode>("all");
+  const [txActivityFilter, setTxActivityFilter] = useState<TxActivityFilter>("all");
+  const [txPersonFilter, setTxPersonFilter] = useState<string>("all");
   const [expandedPeople, setExpandedPeople] = useState<Record<string, boolean>>({});
   const [search, setSearch] = useState("");
 
@@ -417,6 +436,118 @@ export default function DebtsPage() {
     }));
   };
 
+  const debtTransactions = useMemo<DebtTxEvent[]>(() => {
+    const events: DebtTxEvent[] = [];
+    const q = search.trim().toLowerCase();
+
+    for (const d of debts) {
+      if (filterTab === "receivable" && d.direction !== "receivable") continue;
+      if (filterTab === "payable" && d.direction !== "payable") continue;
+      if (filterTab === "settled" && d.status !== "settled" && d.status !== "forgiven") {
+        continue;
+      }
+
+      const personKey = d.personName.trim().toLowerCase() || "unknown";
+      if (txPersonFilter !== "all" && personKey !== txPersonFilter) continue;
+
+      if (txActivityFilter !== "payments") {
+        const initEvent: DebtTxEvent = {
+          id: `init-${d.id}`,
+          debtId: d.id,
+          personKey,
+          personName: d.personName,
+          title: d.title,
+          direction: d.direction,
+          eventType: d.direction === "receivable" ? "lent" : "borrowed",
+          amountMinor: d.amountMinor,
+          currency: d.currency,
+          date: d.createdAt,
+          note: d.notes,
+        };
+        if (
+          !q ||
+          `${initEvent.personName} ${initEvent.title} ${initEvent.note}`
+            .toLowerCase()
+            .includes(q)
+        ) {
+          events.push(initEvent);
+        }
+      }
+
+      if (txActivityFilter !== "initial") {
+        for (const s of d.settlements) {
+          const settleEvent: DebtTxEvent = {
+            id: `settle-${d.id}-${s.id}`,
+            debtId: d.id,
+            personKey,
+            personName: d.personName,
+            title: d.title,
+            direction: d.direction,
+            eventType: d.direction === "receivable" ? "received" : "paid_back",
+            amountMinor: s.amountMinor,
+            currency: d.currency,
+            date: s.date,
+            note: s.note,
+          };
+          if (
+            !q ||
+            `${settleEvent.personName} ${settleEvent.title} ${settleEvent.note}`
+              .toLowerCase()
+              .includes(q)
+          ) {
+            events.push(settleEvent);
+          }
+        }
+      }
+    }
+
+    return events.sort(
+      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+    );
+  }, [debts, filterTab, search, txActivityFilter, txPersonFilter]);
+
+  const debtTxByPerson = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        key: string;
+        personName: string;
+        currency: string;
+        lentMinor: number;
+        borrowedMinor: number;
+        receivedMinor: number;
+        paidBackMinor: number;
+        events: DebtTxEvent[];
+      }
+    >();
+
+    for (const ev of debtTransactions) {
+      let group = map.get(ev.personKey);
+      if (!group) {
+        group = {
+          key: ev.personKey,
+          personName: ev.personName,
+          currency: ev.currency,
+          lentMinor: 0,
+          borrowedMinor: 0,
+          receivedMinor: 0,
+          paidBackMinor: 0,
+          events: [],
+        };
+        map.set(ev.personKey, group);
+      }
+      if (ev.eventType === "lent") group.lentMinor += ev.amountMinor;
+      else if (ev.eventType === "borrowed") group.borrowedMinor += ev.amountMinor;
+      else if (ev.eventType === "received") group.receivedMinor += ev.amountMinor;
+      else if (ev.eventType === "paid_back") group.paidBackMinor += ev.amountMinor;
+      group.events.push(ev);
+    }
+
+    return Array.from(map.values()).sort((a, b) =>
+      a.personName.localeCompare(b.personName)
+    );
+  }, [debtTransactions]);
+
   const currency = summary.currency || preferences.defaultCurrency;
 
   return (
@@ -542,6 +673,15 @@ export default function DebtsPage() {
             >
               <LayoutList className="mr-1.5 size-3.5" />
               All Entries
+            </Button>
+            <Button
+              size="sm"
+              variant={viewMode === "transactions" ? "default" : "ghost"}
+              onClick={() => setViewMode("transactions")}
+              className="h-7 px-2.5 text-xs"
+            >
+              <History className="mr-1.5 size-3.5" />
+              Debt Transactions
             </Button>
           </div>
           <div className="relative w-full sm:w-64">
@@ -848,6 +988,234 @@ export default function DebtsPage() {
               </div>
             );
           })}
+        </div>
+      ) : viewMode === "transactions" ? (
+        <div className="space-y-4">
+          <div className="flex flex-col gap-3 rounded-lg border bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center rounded-md border bg-muted/40 p-0.5">
+                <Button
+                  size="sm"
+                  variant={txGrouping === "all" ? "default" : "ghost"}
+                  onClick={() => setTxGrouping("all")}
+                  className="h-7 px-2.5 text-xs"
+                >
+                  All Together
+                </Button>
+                <Button
+                  size="sm"
+                  variant={txGrouping === "person" ? "default" : "ghost"}
+                  onClick={() => setTxGrouping("person")}
+                  className="h-7 px-2.5 text-xs"
+                >
+                  Per Person
+                </Button>
+              </div>
+
+              <div className="flex items-center rounded-md border bg-muted/40 p-0.5">
+                {(
+                  [
+                    { id: "all", label: "All Activity" },
+                    { id: "payments", label: "Payments Only" },
+                    { id: "initial", label: "Lent / Borrowed" },
+                  ] as const
+                ).map((item) => (
+                  <Button
+                    key={item.id}
+                    size="sm"
+                    variant={txActivityFilter === item.id ? "secondary" : "ghost"}
+                    onClick={() => setTxActivityFilter(item.id)}
+                    className="h-7 px-2.5 text-xs"
+                  >
+                    {item.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <select
+                value={txPersonFilter}
+                onChange={(e) => setTxPersonFilter(e.target.value)}
+                className="h-8 rounded-md border bg-background px-2.5 text-xs outline-none"
+              >
+                <option value="all">All People</option>
+                {knownPeople.map((p) => (
+                  <option
+                    key={p.personName}
+                    value={p.personName.trim().toLowerCase()}
+                  >
+                    {p.personName}
+                  </option>
+                ))}
+              </select>
+              <span className="text-xs text-muted-foreground">
+                {debtTransactions.length} {debtTransactions.length === 1 ? "event" : "events"}
+              </span>
+            </div>
+          </div>
+
+          {debtTransactions.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-lg border border-dashed bg-card py-14 text-center">
+              <History className="mb-3 size-9 text-muted-foreground/60" />
+              <p className="text-sm font-medium">No debt transactions yet</p>
+              <p className="mt-1 max-w-sm text-xs text-muted-foreground">
+                All lent, borrowed, received, and repaid activity appears here separately from your main transactions.
+              </p>
+            </div>
+          ) : txGrouping === "all" ? (
+            <div className="divide-y rounded-lg border bg-card">
+              {debtTransactions.map((ev) => {
+                const badgeMeta =
+                  ev.eventType === "lent"
+                    ? {
+                        label: "Lent",
+                        cls: "bg-amber-600/15 text-amber-700 dark:text-amber-400",
+                      }
+                    : ev.eventType === "borrowed"
+                      ? {
+                          label: "Borrowed",
+                          cls: "bg-rose-600/15 text-rose-700 dark:text-rose-400",
+                        }
+                      : ev.eventType === "received"
+                        ? {
+                            label: "Received",
+                            cls: "bg-emerald-600/15 text-emerald-700 dark:text-emerald-400",
+                          }
+                        : {
+                            label: "Paid Back",
+                            cls: "bg-blue-600/15 text-blue-700 dark:text-blue-400",
+                          };
+
+                return (
+                  <div
+                    key={ev.id}
+                    className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge className={cn("text-[10px]", badgeMeta.cls)}>
+                          {badgeMeta.label}
+                        </Badge>
+                        <span className="text-sm font-medium">{ev.personName}</span>
+                        <span className="text-xs text-muted-foreground">
+                          · {ev.title}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+                        <span>{format(new Date(ev.date), "dd MMM yyyy")}</span>
+                        {ev.note && <span className="truncate">{ev.note}</span>}
+                      </div>
+                    </div>
+                    <div className="font-mono text-sm font-semibold shrink-0">
+                      {formatCurrency(ev.amountMinor, ev.currency)}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {debtTxByPerson.map((group) => (
+                <div key={group.key} className="rounded-lg border bg-card">
+                  <div className="flex flex-col gap-2 border-b px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-2">
+                      <User className="size-4 text-muted-foreground" />
+                      <span className="text-sm font-semibold">{group.personName}</span>
+                      <span className="text-xs text-muted-foreground">
+                        ({group.events.length} {group.events.length === 1 ? "event" : "events"})
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                      {group.lentMinor > 0 && (
+                        <span>
+                          Lent:{" "}
+                          <strong className="font-mono">
+                            {formatCurrency(group.lentMinor, group.currency)}
+                          </strong>
+                        </span>
+                      )}
+                      {group.receivedMinor > 0 && (
+                        <span className="text-emerald-600 dark:text-emerald-400">
+                          Received:{" "}
+                          <strong className="font-mono">
+                            {formatCurrency(group.receivedMinor, group.currency)}
+                          </strong>
+                        </span>
+                      )}
+                      {group.borrowedMinor > 0 && (
+                        <span>
+                          Borrowed:{" "}
+                          <strong className="font-mono">
+                            {formatCurrency(group.borrowedMinor, group.currency)}
+                          </strong>
+                        </span>
+                      )}
+                      {group.paidBackMinor > 0 && (
+                        <span className="text-blue-600 dark:text-blue-400">
+                          Paid Back:{" "}
+                          <strong className="font-mono">
+                            {formatCurrency(group.paidBackMinor, group.currency)}
+                          </strong>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="divide-y">
+                    {group.events.map((ev) => {
+                      const badgeMeta =
+                        ev.eventType === "lent"
+                          ? {
+                              label: "Lent",
+                              cls: "bg-amber-600/15 text-amber-700 dark:text-amber-400",
+                            }
+                          : ev.eventType === "borrowed"
+                            ? {
+                                label: "Borrowed",
+                                cls: "bg-rose-600/15 text-rose-700 dark:text-rose-400",
+                              }
+                            : ev.eventType === "received"
+                              ? {
+                                  label: "Received",
+                                  cls: "bg-emerald-600/15 text-emerald-700 dark:text-emerald-400",
+                                }
+                              : {
+                                  label: "Paid Back",
+                                  cls: "bg-blue-600/15 text-blue-700 dark:text-blue-400",
+                                };
+
+                      return (
+                        <div
+                          key={ev.id}
+                          className="flex flex-col gap-1.5 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge className={cn("text-[10px]", badgeMeta.cls)}>
+                                {badgeMeta.label}
+                              </Badge>
+                              <span className="text-xs font-medium">{ev.title}</span>
+                              <span className="text-[11px] text-muted-foreground">
+                                {format(new Date(ev.date), "dd MMM yyyy")}
+                              </span>
+                            </div>
+                            {ev.note && (
+                              <p className="mt-0.5 text-xs text-muted-foreground">
+                                {ev.note}
+                              </p>
+                            )}
+                          </div>
+                          <span className="font-mono text-xs font-semibold shrink-0">
+                            {formatCurrency(ev.amountMinor, ev.currency)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
