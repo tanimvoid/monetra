@@ -5,7 +5,6 @@ import { getDb, withDbTransaction } from "@/lib/db/mongodb";
 import { debtSettlementSchema, debtUpdateSchema } from "@/lib/validations";
 import { toMinorUnits } from "@/lib/currency";
 import { recordAuditLog } from "@/lib/audit";
-import { createTransactionRecord } from "@/lib/services/transactions";
 import type { DebtStatus } from "@/types/finance";
 
 export async function PATCH(
@@ -53,65 +52,20 @@ export async function PATCH(
           throw new Error("Payment amount must be greater than zero");
         }
 
-        let transactionId: ObjectId | null = null;
-        let accountObjId: ObjectId | null = null;
-
-        if (sData.createTransaction && sData.accountId) {
-          if (!ObjectId.isValid(sData.accountId)) {
-            throw new Error("Invalid account ID");
-          }
-          accountObjId = new ObjectId(sData.accountId);
-          // Receivable collected -> income; Payable paid -> expense
-          const txType = debt.direction === "receivable" ? "income" : "expense";
-
-          let catId = sData.categoryId;
-          if (!catId || !ObjectId.isValid(catId)) {
-            const fallbackCat = await db.collection("categories").findOne(
-              { userId, type: txType, isArchived: { $ne: true } },
-              { session: dbSession, sort: { name: 1 } }
-            );
-            if (!fallbackCat) {
-              throw new Error("No active category found for transaction");
-            }
-            catId = fallbackCat._id.toString();
-          }
-
-          const tx = await createTransactionRecord(
-            db,
-            {
-              userId,
-              title:
-                debt.direction === "receivable"
-                  ? `Received from ${debt.personName}: ${debt.title}`
-                  : `Paid to ${debt.personName}: ${debt.title}`,
-              amountMajor: sData.amount,
-              type: txType,
-              categoryId: catId,
-              accountId: accountObjId.toString(),
-              date: txDate,
-              paymentMethod: sData.paymentMethod || "Bank Transfer",
-              description: sData.note || `Settlement for "${debt.title}"`,
-              tags: ["debt-settlement", String(debt.direction)],
-            },
-            dbSession
-          );
-          transactionId = new ObjectId(tx.id);
-        }
+        const settlementEntry = {
+          id: new ObjectId().toString(),
+          amountMinor: paymentMinor,
+          accountId: null,
+          transactionId: null,
+          date: txDate,
+          note: sData.note ?? "",
+        };
 
         const nextSettledMinor = Number(debt.settledMinor ?? 0) + paymentMinor;
         const amountMinor = Number(debt.amountMinor ?? 0);
         const nextStatus: DebtStatus =
           nextSettledMinor >= amountMinor ? "settled" : "partial";
         const now = new Date();
-
-        const settlementEntry = {
-          id: new ObjectId().toString(),
-          amountMinor: paymentMinor,
-          accountId: accountObjId,
-          transactionId,
-          date: txDate,
-          note: sData.note ?? "",
-        };
 
         const existingSettlements = Array.isArray(debt.settlements)
           ? debt.settlements

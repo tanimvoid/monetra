@@ -1,12 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ObjectId } from "mongodb";
 import { requireApiSession } from "@/lib/auth";
-import { getDb, withDbTransaction } from "@/lib/db/mongodb";
+import { getDb } from "@/lib/db/mongodb";
 import { ensureUserSeeded } from "@/lib/seed";
 import { debtSchema } from "@/lib/validations";
 import { toMinorUnits } from "@/lib/currency";
 import { recordAuditLog } from "@/lib/audit";
-import { createTransactionRecord } from "@/lib/services/transactions";
 import type { DebtDirection, DebtDTO, DebtStatus } from "@/types/finance";
 
 function serializeDebt(
@@ -170,106 +168,50 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const created = await withDbTransaction(async (dbSession, db) => {
-      const prefs = await db
-        .collection("user_preferences")
-        .findOne({ userId }, { session: dbSession });
-      let currency = String(prefs?.defaultCurrency ?? "INR").toUpperCase();
-      let accountObjId: ObjectId | null = null;
+    const db = await getDb();
+    const prefs = await db.collection("user_preferences").findOne({ userId });
+    const currency = String(prefs?.defaultCurrency ?? "INR").toUpperCase();
+    const amountMinor = toMinorUnits(data.amount, currency);
+    const now = new Date();
 
-      if (data.accountId && ObjectId.isValid(data.accountId)) {
-        const acc = await db
-          .collection("financial_accounts")
-          .findOne({ _id: new ObjectId(data.accountId), userId }, { session: dbSession });
-        if (!acc) {
-          throw new Error("Account not found");
-        }
-        accountObjId = acc._id;
-        currency = String(acc.currency ?? currency).toUpperCase();
-      }
+    const doc = {
+      userId,
+      direction: data.direction,
+      personName: data.personName,
+      contact: data.contact ?? "",
+      title: data.title,
+      amountMinor,
+      settledMinor: 0,
+      currency,
+      dueDate,
+      status: "open" as DebtStatus,
+      accountId: null,
+      initialTransactionId: null,
+      notes: data.notes ?? "",
+      settlements: [],
+      createdAt: now,
+      updatedAt: now,
+    };
 
-      const amountMinor = toMinorUnits(data.amount, currency);
-      let initialTransactionId: ObjectId | null = null;
+    const res = await db.collection("debts").insertOne(doc);
 
-      if (data.recordInitialTransaction && accountObjId) {
-        const txType = data.direction === "receivable" ? "expense" : "income";
-        let catId = data.categoryId;
-        if (!catId || !ObjectId.isValid(catId)) {
-          const fallbackCat = await db.collection("categories").findOne(
-            { userId, type: txType, isArchived: { $ne: true } },
-            { session: dbSession, sort: { name: 1 } }
-          );
-          if (!fallbackCat) {
-            throw new Error("No active category found for initial transaction");
-          }
-          catId = fallbackCat._id.toString();
-        }
-
-        const tx = await createTransactionRecord(
-          db,
-          {
-            userId,
-            title:
-              data.direction === "receivable"
-                ? `Lent to ${data.personName}: ${data.title}`
-                : `Borrowed from ${data.personName}: ${data.title}`,
-            amountMajor: data.amount,
-            type: txType,
-            categoryId: catId,
-            accountId: accountObjId.toString(),
-            date: new Date(),
-            paymentMethod: "Bank Transfer",
-            description: data.notes ?? "",
-            tags: ["debt", data.direction],
-          },
-          dbSession
-        );
-        initialTransactionId = new ObjectId(tx.id);
-      }
-
-      const now = new Date();
-      const doc = {
-        userId,
-        direction: data.direction,
-        personName: data.personName,
-        contact: data.contact ?? "",
-        title: data.title,
-        amountMinor,
-        settledMinor: 0,
-        currency,
-        dueDate,
-        status: "open" as DebtStatus,
-        accountId: accountObjId,
-        initialTransactionId,
-        notes: data.notes ?? "",
-        settlements: [],
-        createdAt: now,
-        updatedAt: now,
-      };
-
-      const res = await db.collection("debts").insertOne(doc, { session: dbSession });
-
-      await recordAuditLog({
-        userId,
-        entityType: "debt",
-        entityId: res.insertedId.toString(),
-        action: "created",
-        summary: `Added ${data.direction === "receivable" ? "receivable from" : "payable to"} ${data.personName}: "${data.title}" (${currency} ${(amountMinor / 100).toFixed(2)})`,
-        after: {
-          direction: doc.direction,
-          personName: doc.personName,
-          title: doc.title,
-          amountMinor: doc.amountMinor,
-          currency: doc.currency,
-        },
-        db,
-        session: dbSession,
-      });
-
-      return { id: res.insertedId.toString() };
+    await recordAuditLog({
+      userId,
+      entityType: "debt",
+      entityId: res.insertedId.toString(),
+      action: "created",
+      summary: `Added ${data.direction === "receivable" ? "receivable from" : "payable to"} ${data.personName}: "${data.title}" (${currency} ${(amountMinor / 100).toFixed(2)})`,
+      after: {
+        direction: doc.direction,
+        personName: doc.personName,
+        title: doc.title,
+        amountMinor: doc.amountMinor,
+        currency: doc.currency,
+      },
+      db,
     });
 
-    return NextResponse.json({ id: created.id }, { status: 201 });
+    return NextResponse.json({ id: res.insertedId.toString() }, { status: 201 });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to create debt";
     return NextResponse.json({ error: message }, { status: 400 });

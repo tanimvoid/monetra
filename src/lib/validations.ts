@@ -239,26 +239,15 @@ export const createShareSchema = z
     }
   );
 
-export const debtSchema = z
-  .object({
-    direction: z.enum(["receivable", "payable"]),
-    personName: z.string().trim().min(1, "Person name is required").max(100),
-    contact: z.string().trim().max(120).optional().default(""),
-    title: z.string().trim().min(1, "Title or reason is required").max(140),
-    amount: z.number().positive("Amount must be greater than zero"),
-    dueDate: z.string().nullable().optional(),
-    accountId: z.string().trim().nullable().optional(),
-    categoryId: z.string().trim().nullable().optional(),
-    recordInitialTransaction: z.boolean().optional().default(false),
-    notes: z.string().trim().max(500).optional().default(""),
-  })
-  .refine(
-    (d) => !d.recordInitialTransaction || Boolean(d.accountId),
-    {
-      message: "Select an account to record the initial transaction",
-      path: ["accountId"],
-    }
-  );
+export const debtSchema = z.object({
+  direction: z.enum(["receivable", "payable"]),
+  personName: z.string().trim().min(1, "Person name is required").max(100),
+  contact: z.string().trim().max(120).optional().default(""),
+  title: z.string().trim().min(1, "Title or reason is required").max(140),
+  amount: z.number().positive("Amount must be greater than zero"),
+  dueDate: z.string().nullable().optional(),
+  notes: z.string().trim().max(500).optional().default(""),
+});
 
 export const debtUpdateSchema = z.object({
   direction: z.enum(["receivable", "payable"]).optional(),
@@ -270,20 +259,8 @@ export const debtUpdateSchema = z.object({
   notes: z.string().trim().max(500).optional(),
 });
 
-export const debtSettlementSchema = z
-  .object({
-    amount: z.number().positive("Payment amount must be greater than zero"),
-    date: z.string().min(1, "Date is required"),
-    createTransaction: z.boolean().optional().default(false),
-    accountId: z.string().trim().nullable().optional(),
-    categoryId: z.string().trim().nullable().optional(),
-    paymentMethod: z.string().trim().max(40).optional().default("Bank Transfer"),
-    note: z.string().trim().max(300).optional().default(""),
-  })
-  .refine(
-    (d) => !d.createTransaction || Boolean(d.accountId),
-    {
-      message: "Select an account to update its balance",
-      path: ["accountId"],
-    }
-  );
+export const debtSettlementSchema = z.object({
+  amount: z.number().positive("Payment amount must be greater than zero"),
+  date: z.string().min(1, "Date is required"),
+  note: z.string().trim().max(300).optional().default(""),
+});

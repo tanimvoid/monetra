@@ -21,7 +21,6 @@ import {
   Users,
 } from "lucide-react";
 import { useFinance } from "@/components/providers/finance-context";
-import { PAYMENT_METHODS } from "@/lib/constants";
 import { formatCurrency, fromMinorUnits } from "@/lib/currency";
 import { getCachedData, setCachedData } from "@/lib/client-cache";
 import type { DebtDirection, DebtDTO } from "@/types/finance";
@@ -30,15 +29,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -92,13 +83,7 @@ interface PersonGroup {
 }
 
 export default function DebtsPage() {
-  const { accounts, categories, preferences, refreshTick, triggerRefresh, refreshMeta } =
-    useFinance();
-
-  const activeAccounts = useMemo(
-    () => accounts.filter((a) => a.status === "active"),
-    [accounts]
-  );
+  const { preferences, refreshTick, triggerRefresh } = useFinance();
 
   const cached = getCachedData<DebtsResponse>("/api/debts");
   const [debts, setDebts] = useState<DebtDTO[]>(() => cached?.debts ?? []);
@@ -129,9 +114,6 @@ export default function DebtsPage() {
   const [amount, setAmount] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [notes, setNotes] = useState("");
-  const [recordInitialTx, setRecordInitialTx] = useState(false);
-  const [initialAccountId, setInitialAccountId] = useState("");
-  const [initialCategoryId, setInitialCategoryId] = useState("");
   const [saving, setSaving] = useState(false);
 
   // Settlement dialog state
@@ -139,10 +121,6 @@ export default function DebtsPage() {
   const [settleAmount, setSettleAmount] = useState("");
   const [settleDate, setSettleDate] = useState(format(new Date(), "yyyy-MM-dd"));
   const [settleNote, setSettleNote] = useState("");
-  const [settleCreateTx, setSettleCreateTx] = useState(true);
-  const [settleAccountId, setSettleAccountId] = useState("");
-  const [settleCategoryId, setSettleCategoryId] = useState("");
-  const [settlePaymentMethod, setSettlePaymentMethod] = useState<string>("Bank Transfer");
   const [settling, setSettling] = useState(false);
 
   // History & delete dialogs
@@ -171,17 +149,6 @@ export default function DebtsPage() {
     };
   }, [refreshTick]);
 
-  const initialCategories = useMemo(() => {
-    const targetType = direction === "receivable" ? "expense" : "income";
-    return categories.filter((c) => !c.isArchived && c.type === targetType);
-  }, [categories, direction]);
-
-  const settleCategories = useMemo(() => {
-    if (!settleTarget) return [];
-    const targetType = settleTarget.direction === "receivable" ? "income" : "expense";
-    return categories.filter((c) => !c.isArchived && c.type === targetType);
-  }, [categories, settleTarget]);
-
   const openCreateDialog = (
     defaultDir: DebtDirection = "receivable",
     prefillPerson?: { personName: string; contact: string }
@@ -194,11 +161,6 @@ export default function DebtsPage() {
     setAmount("");
     setDueDate("");
     setNotes("");
-    setRecordInitialTx(false);
-    setInitialAccountId(activeAccounts[0]?.id ?? "");
-    const targetType = defaultDir === "receivable" ? "expense" : "income";
-    const firstCat = categories.find((c) => !c.isArchived && c.type === targetType);
-    setInitialCategoryId(firstCat?.id ?? "");
     setDialogOpen(true);
   };
 
@@ -211,7 +173,6 @@ export default function DebtsPage() {
     setAmount(String(fromMinorUnits(d.amountMinor, d.currency)));
     setDueDate(d.dueDate ? format(new Date(d.dueDate), "yyyy-MM-dd") : "");
     setNotes(d.notes);
-    setRecordInitialTx(false);
     setDialogOpen(true);
   };
 
@@ -221,12 +182,6 @@ export default function DebtsPage() {
     setSettleAmount(String(remMajor > 0 ? remMajor : fromMinorUnits(d.amountMinor, d.currency)));
     setSettleDate(format(new Date(), "yyyy-MM-dd"));
     setSettleNote("");
-    setSettleCreateTx(activeAccounts.length > 0);
-    setSettleAccountId(d.accountId ?? activeAccounts[0]?.id ?? "");
-    const targetType = d.direction === "receivable" ? "income" : "expense";
-    const firstCat = categories.find((c) => !c.isArchived && c.type === targetType);
-    setSettleCategoryId(firstCat?.id ?? "");
-    setSettlePaymentMethod("Bank Transfer");
   };
 
   const handleSaveDebt = async (e: React.FormEvent) => {
@@ -271,9 +226,6 @@ export default function DebtsPage() {
             amount: numericAmount,
             dueDate: dueDate || null,
             notes: notes.trim(),
-            recordInitialTransaction: recordInitialTx,
-            accountId: recordInitialTx ? initialAccountId : null,
-            categoryId: recordInitialTx ? initialCategoryId : null,
           }),
         });
         const data = await res.json().catch(() => ({}));
@@ -286,7 +238,6 @@ export default function DebtsPage() {
         );
       }
       setDialogOpen(false);
-      await refreshMeta();
       triggerRefresh();
     } finally {
       setSaving(false);
@@ -301,10 +252,6 @@ export default function DebtsPage() {
       toast.error("Enter a valid payment amount");
       return;
     }
-    if (settleCreateTx && !settleAccountId) {
-      toast.error("Select an account to update its balance");
-      return;
-    }
 
     setSettling(true);
     try {
@@ -315,10 +262,6 @@ export default function DebtsPage() {
           action: "record_settlement",
           amount: numericAmount,
           date: settleDate,
-          createTransaction: settleCreateTx,
-          accountId: settleCreateTx ? settleAccountId : null,
-          categoryId: settleCreateTx ? settleCategoryId : null,
-          paymentMethod: settlePaymentMethod,
           note: settleNote.trim(),
         }),
       });
@@ -333,7 +276,6 @@ export default function DebtsPage() {
           : "Payment sent recorded"
       );
       setSettleTarget(null);
-      await refreshMeta();
       triggerRefresh();
     } finally {
       setSettling(false);
@@ -1189,68 +1131,6 @@ export default function DebtsPage() {
               </div>
             </div>
 
-            {!editing && activeAccounts.length > 0 && (
-              <div className="space-y-3 rounded-md border bg-muted/30 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <p className="text-xs font-medium">
-                      Update account balance now?
-                    </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {direction === "receivable"
-                        ? "Creates an expense transaction for the money lent."
-                        : "Creates an income transaction for the money borrowed."}
-                    </p>
-                  </div>
-                  <Switch
-                    checked={recordInitialTx}
-                    onCheckedChange={setRecordInitialTx}
-                  />
-                </div>
-
-                {recordInitialTx && (
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <div className="space-y-1">
-                      <Label className="text-xs">Account</Label>
-                      <Select
-                        value={initialAccountId}
-                        onValueChange={(v) => v && setInitialAccountId(v)}
-                      >
-                        <SelectTrigger className="h-8 text-xs">
-                          <SelectValue placeholder="Select account" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {activeAccounts.map((acc) => (
-                            <SelectItem key={acc.id} value={acc.id}>
-                              {acc.name} ({acc.currency})
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs">Category</Label>
-                      <Select
-                        value={initialCategoryId}
-                        onValueChange={(v) => v && setInitialCategoryId(v)}
-                      >
-                        <SelectTrigger className="h-8 text-xs">
-                          <SelectValue placeholder="Select category" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {initialCategories.map((cat) => (
-                            <SelectItem key={cat.id} value={cat.id}>
-                              {cat.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
             <div className="space-y-1.5">
               <Label htmlFor="debt-notes">Notes (optional)</Label>
               <Textarea
@@ -1323,86 +1203,6 @@ export default function DebtsPage() {
                 />
               </div>
             </div>
-
-            {activeAccounts.length > 0 && (
-              <div className="space-y-3 rounded-md border bg-muted/30 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <p className="text-xs font-medium">
-                      Update account balance (create transaction)
-                    </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {settleTarget?.direction === "receivable"
-                        ? "Credits your chosen account as income."
-                        : "Debits your chosen account as expense."}
-                    </p>
-                  </div>
-                  <Switch
-                    checked={settleCreateTx}
-                    onCheckedChange={setSettleCreateTx}
-                  />
-                </div>
-
-                {settleCreateTx && (
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <div className="space-y-1">
-                      <Label className="text-xs">Account</Label>
-                      <Select
-                        value={settleAccountId}
-                        onValueChange={(v) => v && setSettleAccountId(v)}
-                      >
-                        <SelectTrigger className="h-8 text-xs">
-                          <SelectValue placeholder="Select account" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {activeAccounts.map((acc) => (
-                            <SelectItem key={acc.id} value={acc.id}>
-                              {acc.name} ({acc.currency})
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs">Category</Label>
-                      <Select
-                        value={settleCategoryId}
-                        onValueChange={(v) => v && setSettleCategoryId(v)}
-                      >
-                        <SelectTrigger className="h-8 text-xs">
-                          <SelectValue placeholder="Select category" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {settleCategories.map((cat) => (
-                            <SelectItem key={cat.id} value={cat.id}>
-                              {cat.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1 sm:col-span-2">
-                      <Label className="text-xs">Payment Method</Label>
-                      <Select
-                        value={settlePaymentMethod}
-                        onValueChange={(v) => v && setSettlePaymentMethod(v)}
-                      >
-                        <SelectTrigger className="h-8 text-xs">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {PAYMENT_METHODS.map((pm) => (
-                            <SelectItem key={pm} value={pm}>
-                              {pm}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
 
             <div className="space-y-1.5">
               <Label htmlFor="settle-note">Note (optional)</Label>
@@ -1478,7 +1278,7 @@ export default function DebtsPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete debt record?</AlertDialogTitle>
             <AlertDialogDescription>
-              This removes &ldquo;{deleteTarget?.title}&rdquo; ({deleteTarget?.personName}). Any previously created ledger transactions will remain in your transaction history.
+              This permanently removes &ldquo;{deleteTarget?.title}&rdquo; ({deleteTarget?.personName}) from your Debts &amp; Loans records.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
