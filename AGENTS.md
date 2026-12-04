@@ -34,7 +34,7 @@ Required in `.env` (see `.env.example`):
 - `src/proxy.ts` — Next.js 16 request proxy (replaces `middleware.ts`). Optimistically redirects unauthenticated requests without a Better Auth session cookie to `/login` for non-public routes (`/login`, `/register`, `/forgot-password`, `/reset-password`, `/share`). Never redirect away from auth pages based solely on cookie presence.
 - `src/app/(auth)/` — Auth pages (`login`, `register`, `forgot-password`, `reset-password`).
 - `src/app/(dashboard)/` — Authenticated app shell (`layout.tsx` validates session via `getServerSession()`, loads initial user metadata via `getInitialUserMeta()`, and wraps children in `FinanceProvider` + `AppShell`). Pages: `/` (Dashboard), `/transactions`, `/planner`, `/budgets`, `/categories`, `/accounts`, `/recurring`, `/debts`, `/debts/transactions`, `/analytics`, `/reports`, `/settings`.
-- `src/app/share/[token]/page.tsx` — Public read-only shared budget/planner view.
+- `src/app/share/[token]/page.tsx` — Public read-only shared budget/planner view (and `src/app/share/debt/[token]/page.tsx` for per-person debt & loan statements).
 - `src/app/api/` — Route Handlers:
   - `auth/[...all]` — Better Auth catch-all handler
   - `accounts`, `accounts/[id]`, `account-data` (JSON backup export & `CLEAR ALL DATA` reset)
@@ -44,7 +44,7 @@ Required in `.env` (see `.env.example`):
   - `planner`, `planner/[id]`
   - `recurring`, `recurring/[id]`
   - `debts`, `debts/[id]`
-  - `shares`, `shares/[id]`
+  - `shares`, `shares/[id]`, `debt-shares`, `debt-shares/[id]`
   - `analytics`, `reports`, `dashboard`, `preferences`, `audit-logs`
 - `src/lib/db/mongodb.ts` — Singleton `MongoClient` pool, `getDb()` (auto-runs `ensureIndexes()` once), and `withDbTransaction()`.
 - `src/lib/auth.ts` & `src/lib/auth-client.ts` — Better Auth server config (MongoDB adapter, cookie cache, rate limiting, cascade `beforeDelete` user cleanup) and client hooks.

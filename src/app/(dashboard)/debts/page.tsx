@@ -18,10 +18,12 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Share2,
   Trash2,
   User,
   Users,
 } from "lucide-react";
+import { ShareDebtDialog } from "@/components/shared/share-debt-dialog";
 import { useFinance } from "@/components/providers/finance-context";
 import { formatCurrency, fromMinorUnits } from "@/lib/currency";
 import { getCachedData, setCachedData } from "@/lib/client-cache";
@@ -164,6 +166,7 @@ function DebtsPageContent() {
   const [historyTarget, setHistoryTarget] = useState<DebtDTO | null>(null);
   const [editingSettlementId, setEditingSettlementId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DebtDTO | null>(null);
+  const [sharePerson, setSharePerson] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -896,6 +899,16 @@ function DebtsPageContent() {
                       >
                         <Plus className="mr-1 size-3 text-rose-600" />
                         Borrowed
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2 text-xs"
+                        onClick={() => setSharePerson(group.personName)}
+                        title={`Share ${group.personName}'s statement`}
+                      >
+                        <Share2 className="mr-1 size-3" />
+                        Share
                       </Button>
                       <Button
                         size="icon"
@@ -1752,6 +1765,13 @@ function DebtsPageContent() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <ShareDebtDialog
+        key={sharePerson ?? ""}
+        open={Boolean(sharePerson)}
+        onOpenChange={(open) => !open && setSharePerson(null)}
+        personName={sharePerson}
+      />
     </div>
   );
 }

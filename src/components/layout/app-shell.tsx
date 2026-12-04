@@ -72,6 +72,16 @@ const NAV_ITEMS = [
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
+function getActiveNavItem(pathname: string) {
+  const matches = NAV_ITEMS.filter((item) =>
+    item.href === "/"
+      ? pathname === "/"
+      : pathname === item.href || pathname.startsWith(`${item.href}/`)
+  );
+  if (matches.length === 0) return NAV_ITEMS[0];
+  return matches.sort((a, b) => b.href.length - a.href.length)[0];
+}
+
 interface AppShellProps {
   user: {
     id: string;
@@ -146,12 +156,11 @@ function SidebarNav({
         </div>
 
         <nav className="p-2 space-y-0.5">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname.startsWith(item.href);
+          {(() => {
+            const activeHref = getActiveNavItem(pathname).href;
+            return NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = item.href === activeHref;
 
             const linkEl = (
               <Link
@@ -185,7 +194,8 @@ function SidebarNav({
               );
             }
             return linkEl;
-          })}
+          });
+          })()}
         </nav>
       </div>
 
@@ -289,10 +299,7 @@ export function AppShell({ user, children }: AppShellProps) {
     };
   }, [year, month, refreshTick, alertsKey]);
 
-  const currentNav =
-    NAV_ITEMS.find((n) =>
-      n.href === "/" ? pathname === "/" : pathname.startsWith(n.href)
-    ) ?? NAV_ITEMS[0];
+  const currentNav = getActiveNavItem(pathname);
 
   const periodLabel =
     periodMode === "year"

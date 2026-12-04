@@ -14,11 +14,13 @@ import {
   Loader2,
   Pencil,
   Search,
+  Share2,
   Trash2,
   User,
   Users,
   X,
 } from "lucide-react";
+import { ShareDebtDialog } from "@/components/shared/share-debt-dialog";
 import { useFinance } from "@/components/providers/finance-context";
 import { formatCurrency, fromMinorUnits } from "@/lib/currency";
 import { getCachedData, setCachedData } from "@/lib/client-cache";
@@ -142,6 +144,7 @@ function DebtTransactionsContent() {
   // Delete confirmation state
   const [deleteEvent, setDeleteEvent] = useState<DebtTxEvent | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [sharePerson, setSharePerson] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -905,28 +908,40 @@ function DebtTransactionsContent() {
                     </div>
                   </div>
 
-                  <div className="text-left sm:text-right shrink-0">
-                    <p className="text-[11px] text-muted-foreground">
-                      {netMinor > 0
-                        ? "Net They Owe"
-                        : netMinor < 0
-                          ? "Net You Owe"
-                          : "Net Balance"}
-                    </p>
-                    <p
-                      className={cn(
-                        "font-mono text-sm font-semibold",
-                        netMinor > 0
-                          ? "text-emerald-600 dark:text-emerald-400"
+                  <div className="flex items-center gap-3 shrink-0">
+                    <div className="text-left sm:text-right">
+                      <p className="text-[11px] text-muted-foreground">
+                        {netMinor > 0
+                          ? "Net They Owe"
                           : netMinor < 0
-                            ? "text-rose-600 dark:text-rose-400"
-                            : "text-muted-foreground"
-                      )}
+                            ? "Net You Owe"
+                            : "Net Balance"}
+                      </p>
+                      <p
+                        className={cn(
+                          "font-mono text-sm font-semibold",
+                          netMinor > 0
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : netMinor < 0
+                              ? "text-rose-600 dark:text-rose-400"
+                              : "text-muted-foreground"
+                        )}
+                      >
+                        {netMinor === 0
+                          ? "Settled"
+                          : formatCurrency(Math.abs(netMinor), group.currency)}
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 px-2 text-xs"
+                      onClick={() => setSharePerson(group.personName)}
+                      title={`Share ${group.personName}'s statement`}
                     >
-                      {netMinor === 0
-                        ? "Settled"
-                        : formatCurrency(Math.abs(netMinor), group.currency)}
-                    </p>
+                      <Share2 className="mr-1 size-3" />
+                      Share
+                    </Button>
                   </div>
                 </div>
 
@@ -1207,6 +1222,13 @@ function DebtTransactionsContent() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <ShareDebtDialog
+        key={sharePerson ?? ""}
+        open={Boolean(sharePerson)}
+        onOpenChange={(open) => !open && setSharePerson(null)}
+        personName={sharePerson}
+      />
     </div>
   );
 }

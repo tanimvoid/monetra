@@ -77,6 +77,11 @@ async function ensureIndexes(db: Db): Promise<void> {
           { key: { token: 1 }, unique: true },
           { key: { userId: 1, year: 1, month: 1 } },
         ]),
+        db.collection("debt_shares").createIndexes([
+          { key: { token: 1 }, unique: true },
+          { key: { userId: 1, personKey: 1 } },
+          { key: { userId: 1, createdAt: -1 } },
+        ]),
         db.collection("debts").createIndexes([
           { key: { userId: 1, direction: 1, status: 1 } },
           { key: { userId: 1, dueDate: 1 } },

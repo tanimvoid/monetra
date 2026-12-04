@@ -271,3 +271,17 @@ export const debtSettlementUpdateSchema = z.object({
   date: z.string().min(1, "Date is required"),
   note: z.string().trim().max(300).optional().default(""),
 });
+
+export const createDebtShareSchema = z.object({
+  personName: z.string().trim().min(1, "Person name is required").max(100),
+  title: z.string().trim().min(1, "Share title is required").max(120),
+  note: z.string().trim().max(400).optional().default(""),
+  options: z
+    .object({
+      showNotes: z.boolean().default(true),
+      showTransactions: z.boolean().default(true),
+      showSettled: z.boolean().default(true),
+    })
+    .default({ showNotes: true, showTransactions: true, showSettled: true }),
+  expiresInDays: z.number().int().min(1).max(365).nullable().optional(),
+});

@@ -247,3 +247,23 @@ export interface DebtDTO {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface DebtShareOptions {
+  showNotes: boolean;
+  showTransactions: boolean;
+  showSettled: boolean;
+}
+
+export interface DebtShareDTO {
+  id: string;
+  token: string;
+  personName: string;
+  personKey: string;
+  title: string;
+  note: string;
+  options: DebtShareOptions;
+  expiresAt: string | null;
+  isActive: boolean;
+  viewCount: number;
+  createdAt: string;
+}
