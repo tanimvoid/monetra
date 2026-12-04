@@ -22,6 +22,7 @@ import {
   CreditCard,
   FileText,
   HandCoins,
+  History,
   LayoutDashboard,
   PieChart,
   Plus,
@@ -41,6 +42,7 @@ const NAV_COMMANDS = [
   { label: "Accounts", href: "/accounts", icon: Wallet },
   { label: "Recurring Transactions", href: "/recurring", icon: Repeat },
   { label: "Debts & Loans (Receivable / Payable)", href: "/debts", icon: HandCoins },
+  { label: "Debt & Loan Transactions", href: "/debts/transactions", icon: History },
   { label: "Reports & Export", href: "/reports", icon: FileText },
   { label: "Settings & Audit Log", href: "/settings", icon: Settings },
 ];

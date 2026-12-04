@@ -14,6 +14,7 @@ import {
   ChevronRight,
   FileText,
   HandCoins,
+  History,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -66,6 +67,7 @@ const NAV_ITEMS = [
   { href: "/accounts", label: "Accounts", icon: Wallet },
   { href: "/recurring", label: "Recurring", icon: Repeat },
   { href: "/debts", label: "Debts & Loans", icon: HandCoins },
+  { href: "/debts/transactions", label: "Debt Transactions", icon: History },
   { href: "/reports", label: "Reports", icon: FileText },
   { href: "/settings", label: "Settings", icon: Settings },
 ];

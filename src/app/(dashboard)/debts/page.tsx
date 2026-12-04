@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { format } from "date-fns";
 import {
   ArrowDownLeft,
@@ -560,7 +561,15 @@ export default function DebtsPage() {
             Track money others owe you (receivables) and money you owe others (payables).
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            render={<Link href="/debts/transactions" />}
+          >
+            <History className="mr-1.5 size-4" />
+            Debt Transactions
+          </Button>
           <Button
             variant="outline"
             size="sm"

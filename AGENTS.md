@@ -33,7 +33,7 @@ Required in `.env` (see `.env.example`):
 
 - `src/proxy.ts` — Next.js 16 request proxy (replaces `middleware.ts`). Optimistically redirects unauthenticated requests without a Better Auth session cookie to `/login` for non-public routes (`/login`, `/register`, `/forgot-password`, `/reset-password`, `/share`). Never redirect away from auth pages based solely on cookie presence.
 - `src/app/(auth)/` — Auth pages (`login`, `register`, `forgot-password`, `reset-password`).
-- `src/app/(dashboard)/` — Authenticated app shell (`layout.tsx` validates session via `getServerSession()`, loads initial user metadata via `getInitialUserMeta()`, and wraps children in `FinanceProvider` + `AppShell`). Pages: `/` (Dashboard), `/transactions`, `/planner`, `/budgets`, `/categories`, `/accounts`, `/recurring`, `/debts`, `/analytics`, `/reports`, `/settings`.
+- `src/app/(dashboard)/` — Authenticated app shell (`layout.tsx` validates session via `getServerSession()`, loads initial user metadata via `getInitialUserMeta()`, and wraps children in `FinanceProvider` + `AppShell`). Pages: `/` (Dashboard), `/transactions`, `/planner`, `/budgets`, `/categories`, `/accounts`, `/recurring`, `/debts`, `/debts/transactions`, `/analytics`, `/reports`, `/settings`.
 - `src/app/share/[token]/page.tsx` — Public read-only shared budget/planner view.
 - `src/app/api/` — Route Handlers:
   - `auth/[...all]` — Better Auth catch-all handler
