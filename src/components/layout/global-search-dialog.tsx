@@ -21,6 +21,7 @@ import {
   CalendarClock,
   CreditCard,
   FileText,
+  HandCoins,
   LayoutDashboard,
   PieChart,
   Plus,
@@ -39,6 +40,7 @@ const NAV_COMMANDS = [
   { label: "Categories", href: "/categories", icon: Tags },
   { label: "Accounts", href: "/accounts", icon: Wallet },
   { label: "Recurring Transactions", href: "/recurring", icon: Repeat },
+  { label: "Debts & Loans (Receivable / Payable)", href: "/debts", icon: HandCoins },
   { label: "Reports & Export", href: "/reports", icon: FileText },
   { label: "Settings & Audit Log", href: "/settings", icon: Settings },
 ];

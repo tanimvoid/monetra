@@ -19,7 +19,7 @@ export async function GET() {
   }
 
   const db = await getDb();
-  const [accounts, categories, transactions, budgets, recurring, plannedExpenses, preferences, auditLogs] =
+  const [accounts, categories, transactions, budgets, recurring, plannedExpenses, debts, preferences, auditLogs] =
     await Promise.all([
       db.collection("financial_accounts").find({ userId }).toArray(),
       db.collection("categories").find({ userId }).toArray(),
@@ -27,6 +27,7 @@ export async function GET() {
       db.collection("budgets").find({ userId }).toArray(),
       db.collection("recurring_transactions").find({ userId }).toArray(),
       db.collection("planned_expenses").find({ userId }).toArray(),
+      db.collection("debts").find({ userId }).toArray(),
       db.collection("user_preferences").findOne({ userId }),
       db.collection("audit_logs").find({ userId }).sort({ createdAt: -1 }).limit(1000).toArray(),
     ]);
@@ -46,6 +47,7 @@ export async function GET() {
     budgets,
     recurringTransactions: recurring,
     plannedExpenses,
+    debts,
     auditLogs,
   };
 
@@ -83,6 +85,7 @@ export async function POST(req: NextRequest) {
     db.collection("recurring_transactions").deleteMany({ userId }),
     db.collection("planned_expenses").deleteMany({ userId }),
     db.collection("budget_shares").deleteMany({ userId }),
+    db.collection("debts").deleteMany({ userId }),
     db.collection("financial_accounts").deleteMany({ userId }),
     db.collection("categories").deleteMany({ userId }),
     db.collection("audit_logs").deleteMany({ userId }),

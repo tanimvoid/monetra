@@ -212,3 +212,38 @@ export interface UserPreferencesDTO {
   budgetAlertThreshold: number;
   dashboardWidgets: DashboardWidgetPreference[];
 }
+
+export type DebtDirection = "receivable" | "payable";
+export type DebtStatus = "open" | "partial" | "settled" | "forgiven";
+
+export interface DebtSettlementDTO {
+  id: string;
+  amountMinor: number;
+  accountId: string | null;
+  accountName: string | null;
+  transactionId: string | null;
+  date: string;
+  note: string;
+}
+
+export interface DebtDTO {
+  id: string;
+  direction: DebtDirection;
+  personName: string;
+  contact: string;
+  title: string;
+  amountMinor: number;
+  settledMinor: number;
+  remainingMinor: number;
+  percentSettled: number;
+  currency: string;
+  dueDate: string | null;
+  status: DebtStatus;
+  accountId: string | null;
+  accountName: string | null;
+  initialTransactionId: string | null;
+  notes: string;
+  settlements: DebtSettlementDTO[];
+  createdAt: string;
+  updatedAt: string;
+}
