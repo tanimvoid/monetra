@@ -294,10 +294,31 @@ export async function PATCH(
     }
 
     let nextStatus: DebtStatus = "open";
-    let nextSettled = Number(existing.settledMinor ?? 0);
+    const currentSettled = Number(existing.settledMinor ?? 0);
+    const amountMinor = Number(existing.amountMinor ?? 0);
+    let nextSettled = currentSettled;
+    const existingSettlements = Array.isArray(existing.settlements)
+      ? (existing.settlements as Record<string, unknown>[])
+      : [];
+    let nextSettlements = existingSettlements;
+
     if (body.action === "mark_settled") {
       nextStatus = "settled";
-      nextSettled = Math.max(nextSettled, Number(existing.amountMinor ?? 0));
+      const remainingMinor = Math.max(0, amountMinor - currentSettled);
+      if (remainingMinor > 0) {
+        nextSettlements = [
+          ...existingSettlements,
+          {
+            id: new ObjectId().toString(),
+            amountMinor: remainingMinor,
+            accountId: null,
+            transactionId: null,
+            date: new Date(),
+            note: "Marked as settled",
+          },
+        ];
+      }
+      nextSettled = Math.max(currentSettled, amountMinor);
     } else if (body.action === "mark_forgiven") {
       nextStatus = "forgiven";
     } else {
@@ -306,7 +327,14 @@ export async function PATCH(
 
     await db.collection("debts").updateOne(
       { _id: new ObjectId(id), userId },
-      { $set: { status: nextStatus, settledMinor: nextSettled, updatedAt: new Date() } }
+      {
+        $set: {
+          status: nextStatus,
+          settledMinor: nextSettled,
+          settlements: nextSettlements,
+          updatedAt: new Date(),
+        },
+      }
     );
 
     await recordAuditLog({

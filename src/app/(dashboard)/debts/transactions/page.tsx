@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { format } from "date-fns";
 import {
   ArrowDownLeft,
@@ -92,8 +93,11 @@ interface DebtTxEvent {
 
 const PAGE_SIZE = 20;
 
-export default function DebtTransactionsPage() {
+function DebtTransactionsContent() {
   const { preferences, refreshTick, triggerRefresh } = useFinance();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
 
   const cached = getCachedData<DebtsResponse>("/api/debts");
   const [debts, setDebts] = useState<DebtDTO[]>(() => cached?.debts ?? []);
@@ -102,7 +106,15 @@ export default function DebtTransactionsPage() {
   );
   const [loading, setLoading] = useState(!cached);
 
-  const [grouping, setGrouping] = useState<GroupingMode>("all");
+  const grouping: GroupingMode =
+    searchParams.get("view") === "person" ? "person" : "all";
+  const setGrouping = (mode: GroupingMode) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (mode === "all") params.delete("view");
+    else params.set("view", mode);
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
   const [eventFilter, setEventFilter] = useState<EventTypeFilter>("all");
   const [personFilter, setPersonFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
@@ -498,6 +510,7 @@ export default function DebtTransactionsPage() {
         <Button
           variant="outline"
           size="sm"
+          nativeButton={false}
           render={<Link href="/debts" />}
         >
           <ArrowLeft className="mr-1.5 size-4" />
@@ -700,6 +713,7 @@ export default function DebtTransactionsPage() {
                         <Button
                           size="sm"
                           variant="outline"
+                          nativeButton={false}
                           render={<Link href="/debts" />}
                         >
                           Go to Debts &amp; Loans
@@ -1194,5 +1208,13 @@ export default function DebtTransactionsPage() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+export default function DebtTransactionsPage() {
+  return (
+    <Suspense fallback={null}>
+      <DebtTransactionsContent />
+    </Suspense>
   );
 }

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { format } from "date-fns";
 import {
   ArrowDownLeft,
@@ -99,8 +100,11 @@ interface PersonGroup {
   items: DebtDTO[];
 }
 
-export default function DebtsPage() {
+function DebtsPageContent() {
   const { preferences, refreshTick, triggerRefresh } = useFinance();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
 
   const cached = getCachedData<DebtsResponse>("/api/debts");
   const [debts, setDebts] = useState<DebtDTO[]>(() => cached?.debts ?? []);
@@ -117,7 +121,20 @@ export default function DebtsPage() {
   );
   const [loading, setLoading] = useState(!cached);
   const [filterTab, setFilterTab] = useState<FilterTab>("all");
-  const [viewMode, setViewMode] = useState<ViewMode>("person");
+  const rawView = searchParams.get("view");
+  const viewMode: ViewMode =
+    rawView === "list"
+      ? "list"
+      : rawView === "transactions"
+        ? "transactions"
+        : "person";
+  const setViewMode = (mode: ViewMode) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (mode === "person") params.delete("view");
+    else params.set("view", mode);
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
   const [txGrouping, setTxGrouping] = useState<TxGroupingMode>("all");
   const [txActivityFilter, setTxActivityFilter] = useState<TxActivityFilter>("all");
   const [txPersonFilter, setTxPersonFilter] = useState<string>("all");
@@ -614,6 +631,7 @@ export default function DebtsPage() {
           <Button
             variant="outline"
             size="sm"
+            nativeButton={false}
             render={<Link href="/debts/transactions" />}
           >
             <History className="mr-1.5 size-4" />
@@ -1735,5 +1753,13 @@ export default function DebtsPage() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+export default function DebtsPage() {
+  return (
+    <Suspense fallback={null}>
+      <DebtsPageContent />
+    </Suspense>
   );
 }
