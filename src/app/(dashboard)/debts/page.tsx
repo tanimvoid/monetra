@@ -6,8 +6,11 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   HandCoins,
   History,
+  LayoutList,
   Loader2,
   Pencil,
   Plus,
@@ -15,6 +18,7 @@ import {
   Search,
   Trash2,
   User,
+  Users,
 } from "lucide-react";
 import { useFinance } from "@/components/providers/finance-context";
 import { PAYMENT_METHODS } from "@/lib/constants";
@@ -71,6 +75,21 @@ interface DebtsResponse {
 }
 
 type FilterTab = "all" | "receivable" | "payable" | "settled";
+type ViewMode = "person" | "list";
+
+interface PersonGroup {
+  key: string;
+  personName: string;
+  contact: string;
+  currency: string;
+  receivableRemainingMinor: number;
+  payableRemainingMinor: number;
+  netMinor: number;
+  openCount: number;
+  settledCount: number;
+  overdueCount: number;
+  items: DebtDTO[];
+}
 
 export default function DebtsPage() {
   const { accounts, categories, preferences, refreshTick, triggerRefresh, refreshMeta } =
@@ -96,6 +115,8 @@ export default function DebtsPage() {
   );
   const [loading, setLoading] = useState(!cached);
   const [filterTab, setFilterTab] = useState<FilterTab>("all");
+  const [viewMode, setViewMode] = useState<ViewMode>("person");
+  const [expandedPeople, setExpandedPeople] = useState<Record<string, boolean>>({});
   const [search, setSearch] = useState("");
 
   // Add / Edit dialog state
@@ -161,11 +182,14 @@ export default function DebtsPage() {
     return categories.filter((c) => !c.isArchived && c.type === targetType);
   }, [categories, settleTarget]);
 
-  const openCreateDialog = (defaultDir: DebtDirection = "receivable") => {
+  const openCreateDialog = (
+    defaultDir: DebtDirection = "receivable",
+    prefillPerson?: { personName: string; contact: string }
+  ) => {
     setEditing(null);
     setDirection(defaultDir);
-    setPersonName("");
-    setContact("");
+    setPersonName(prefillPerson?.personName ?? "");
+    setContact(prefillPerson?.contact ?? "");
     setTitle("");
     setAmount("");
     setDueDate("");
@@ -374,6 +398,83 @@ export default function DebtsPage() {
     });
   }, [debts, filterTab, search]);
 
+  const knownPeople = useMemo(() => {
+    const map = new Map<string, { personName: string; contact: string }>();
+    for (const d of debts) {
+      const key = d.personName.trim().toLowerCase();
+      if (!key) continue;
+      const existing = map.get(key);
+      if (!existing) {
+        map.set(key, { personName: d.personName.trim(), contact: d.contact.trim() });
+      } else if (!existing.contact && d.contact.trim()) {
+        existing.contact = d.contact.trim();
+      }
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      a.personName.localeCompare(b.personName)
+    );
+  }, [debts]);
+
+  const personGroups = useMemo<PersonGroup[]>(() => {
+    const groups = new Map<string, PersonGroup>();
+    const now = new Date();
+
+    for (const d of filteredDebts) {
+      const key = d.personName.trim().toLowerCase() || "unknown";
+      let group = groups.get(key);
+      if (!group) {
+        group = {
+          key,
+          personName: d.personName.trim() || "Unknown",
+          contact: d.contact.trim(),
+          currency: d.currency,
+          receivableRemainingMinor: 0,
+          payableRemainingMinor: 0,
+          netMinor: 0,
+          openCount: 0,
+          settledCount: 0,
+          overdueCount: 0,
+          items: [],
+        };
+        groups.set(key, group);
+      }
+
+      if (!group.contact && d.contact.trim()) {
+        group.contact = d.contact.trim();
+      }
+
+      const isClosed = d.status === "settled" || d.status === "forgiven";
+      if (isClosed) {
+        group.settledCount += 1;
+      } else {
+        group.openCount += 1;
+        if (d.direction === "receivable") {
+          group.receivableRemainingMinor += d.remainingMinor;
+        } else {
+          group.payableRemainingMinor += d.remainingMinor;
+        }
+        if (d.dueDate && new Date(d.dueDate) < now) {
+          group.overdueCount += 1;
+        }
+      }
+      group.netMinor = group.receivableRemainingMinor - group.payableRemainingMinor;
+      group.items.push(d);
+    }
+
+    return Array.from(groups.values()).sort((a, b) => {
+      if (a.openCount > 0 && b.openCount === 0) return -1;
+      if (a.openCount === 0 && b.openCount > 0) return 1;
+      return Math.abs(b.netMinor) - Math.abs(a.netMinor);
+    });
+  }, [filteredDebts]);
+
+  const togglePersonExpanded = (key: string, defaultOpen: boolean) => {
+    setExpandedPeople((prev) => ({
+      ...prev,
+      [key]: !(prev[key] ?? defaultOpen),
+    }));
+  };
+
   const currency = summary.currency || preferences.defaultCurrency;
 
   return (
@@ -480,14 +581,36 @@ export default function DebtsPage() {
             </Button>
           ))}
         </div>
-        <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search person or reason..."
-            className="h-8 pl-8 text-xs"
-          />
+        <div className="flex items-center gap-2">
+          <div className="flex items-center rounded-md border bg-card p-0.5">
+            <Button
+              size="sm"
+              variant={viewMode === "person" ? "default" : "ghost"}
+              onClick={() => setViewMode("person")}
+              className="h-7 px-2.5 text-xs"
+            >
+              <Users className="mr-1.5 size-3.5" />
+              By Person
+            </Button>
+            <Button
+              size="sm"
+              variant={viewMode === "list" ? "default" : "ghost"}
+              onClick={() => setViewMode("list")}
+              className="h-7 px-2.5 text-xs"
+            >
+              <LayoutList className="mr-1.5 size-3.5" />
+              All Entries
+            </Button>
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search person or reason..."
+              className="h-8 pl-8 text-xs"
+            />
+          </div>
         </div>
       </div>
 
@@ -512,6 +635,277 @@ export default function DebtsPage() {
               Add Receivable
             </Button>
           </div>
+        </div>
+      ) : viewMode === "person" ? (
+        <div className="space-y-3">
+          {personGroups.map((group) => {
+            const defaultOpen = group.openCount > 0;
+            const isExpanded = expandedPeople[group.key] ?? defaultOpen;
+
+            return (
+              <div key={group.key} className="rounded-lg border bg-card">
+                <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <button
+                    type="button"
+                    onClick={() => togglePersonExpanded(group.key, defaultOpen)}
+                    className="flex items-start gap-3 text-left"
+                  >
+                    <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                      <User className="size-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold">{group.personName}</span>
+                        {group.contact && (
+                          <span className="text-xs text-muted-foreground">
+                            {group.contact}
+                          </span>
+                        )}
+                        {group.overdueCount > 0 && (
+                          <Badge variant="destructive" className="text-[10px]">
+                            {group.overdueCount} overdue
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                        {group.receivableRemainingMinor > 0 && (
+                          <span className="text-emerald-600 dark:text-emerald-400">
+                            Owes you {formatCurrency(group.receivableRemainingMinor, group.currency)}
+                          </span>
+                        )}
+                        {group.payableRemainingMinor > 0 && (
+                          <span className="text-rose-600 dark:text-rose-400">
+                            You owe {formatCurrency(group.payableRemainingMinor, group.currency)}
+                          </span>
+                        )}
+                        <span>
+                          {group.openCount} active · {group.settledCount} closed
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
+                    <div className="text-left sm:text-right">
+                      <p className="text-[11px] text-muted-foreground">
+                        {group.netMinor > 0
+                          ? "Net They Owe You"
+                          : group.netMinor < 0
+                            ? "Net You Owe Them"
+                            : "Net Balance"}
+                      </p>
+                      <p
+                        className={cn(
+                          "font-mono text-base font-semibold",
+                          group.netMinor > 0
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : group.netMinor < 0
+                              ? "text-rose-600 dark:text-rose-400"
+                              : "text-muted-foreground"
+                        )}
+                      >
+                        {group.netMinor === 0
+                          ? "Settled"
+                          : formatCurrency(Math.abs(group.netMinor), group.currency)}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2 text-xs"
+                        onClick={() =>
+                          openCreateDialog("receivable", {
+                            personName: group.personName,
+                            contact: group.contact,
+                          })
+                        }
+                      >
+                        <Plus className="mr-1 size-3 text-emerald-600" />
+                        Lent
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2 text-xs"
+                        onClick={() =>
+                          openCreateDialog("payable", {
+                            personName: group.personName,
+                            contact: group.contact,
+                          })
+                        }
+                      >
+                        <Plus className="mr-1 size-3 text-rose-600" />
+                        Borrowed
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="size-7"
+                        onClick={() => togglePersonExpanded(group.key, defaultOpen)}
+                        title={isExpanded ? "Collapse" : "Expand"}
+                      >
+                        {isExpanded ? (
+                          <ChevronDown className="size-4" />
+                        ) : (
+                          <ChevronRight className="size-4" />
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+
+                {isExpanded && (
+                  <div className="divide-y border-t bg-muted/20">
+                    {group.items.map((debt) => {
+                      const isReceivable = debt.direction === "receivable";
+                      const isClosed = debt.status === "settled" || debt.status === "forgiven";
+                      const isOverdue =
+                        !isClosed &&
+                        Boolean(debt.dueDate) &&
+                        new Date(debt.dueDate!) < new Date();
+
+                      return (
+                        <div
+                          key={debt.id}
+                          className={cn(
+                            "flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between",
+                            isClosed && "opacity-70"
+                          )}
+                        >
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge
+                                variant={isReceivable ? "default" : "secondary"}
+                                className={cn(
+                                  "text-[10px]",
+                                  isReceivable
+                                    ? "bg-emerald-600/15 text-emerald-700 hover:bg-emerald-600/20 dark:text-emerald-400"
+                                    : "bg-rose-600/15 text-rose-700 hover:bg-rose-600/20 dark:text-rose-400"
+                                )}
+                              >
+                                {isReceivable ? "They Owe Me" : "I Owe Them"}
+                              </Badge>
+                              <span className="text-sm font-medium">{debt.title}</span>
+                              {debt.status === "partial" && (
+                                <Badge variant="outline" className="text-[10px]">
+                                  Partial
+                                </Badge>
+                              )}
+                              {debt.status === "settled" && (
+                                <Badge variant="outline" className="text-[10px]">
+                                  Settled
+                                </Badge>
+                              )}
+                              {debt.status === "forgiven" && (
+                                <Badge variant="outline" className="text-[10px]">
+                                  Forgiven
+                                </Badge>
+                              )}
+                              {isOverdue && (
+                                <Badge variant="destructive" className="text-[10px]">
+                                  Overdue
+                                </Badge>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+                              <span>
+                                Remaining:{" "}
+                                <strong className="font-mono text-foreground">
+                                  {formatCurrency(debt.remainingMinor, debt.currency)}
+                                </strong>{" "}
+                                / {formatCurrency(debt.amountMinor, debt.currency)}
+                              </span>
+                              {debt.settledMinor > 0 && (
+                                <span>
+                                  {isReceivable ? "Received" : "Paid"}:{" "}
+                                  {formatCurrency(debt.settledMinor, debt.currency)} ({debt.percentSettled}%)
+                                </span>
+                              )}
+                              {debt.dueDate && (
+                                <span className={cn(isOverdue && "font-medium text-destructive")}>
+                                  Due {format(new Date(debt.dueDate), "dd MMM yyyy")}
+                                </span>
+                              )}
+                            </div>
+
+                            {debt.notes && (
+                              <p className="text-xs text-muted-foreground">{debt.notes}</p>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            {!isClosed ? (
+                              <>
+                                <Button
+                                  size="sm"
+                                  className="h-7 text-xs"
+                                  onClick={() => openSettleDialog(debt)}
+                                >
+                                  {isReceivable ? "Receive" : "Pay"}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 text-xs"
+                                  onClick={() => handleQuickAction(debt, "mark_settled")}
+                                >
+                                  <CheckCircle2 className="mr-1 size-3" />
+                                  Settle
+                                </Button>
+                              </>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs"
+                                onClick={() => handleQuickAction(debt, "reopen")}
+                              >
+                                <RotateCcw className="mr-1 size-3" />
+                                Reopen
+                              </Button>
+                            )}
+
+                            {debt.settlements.length > 0 && (
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="size-7"
+                                title="Settlement history"
+                                onClick={() => setHistoryTarget(debt)}
+                              >
+                                <History className="size-3.5" />
+                              </Button>
+                            )}
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="size-7"
+                              title="Edit"
+                              onClick={() => openEditDialog(debt)}
+                            >
+                              <Pencil className="size-3.5" />
+                            </Button>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="size-7 text-destructive hover:text-destructive"
+                              title="Delete"
+                              onClick={() => setDeleteTarget(debt)}
+                            >
+                              <Trash2 className="size-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
@@ -727,11 +1121,26 @@ export default function DebtsPage() {
                 <Label htmlFor="debt-person">Person / Party *</Label>
                 <Input
                   id="debt-person"
+                  list="debt-people-list"
                   value={personName}
-                  onChange={(e) => setPersonName(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setPersonName(val);
+                    const match = knownPeople.find(
+                      (p) => p.personName.toLowerCase() === val.trim().toLowerCase()
+                    );
+                    if (match && !contact && match.contact) {
+                      setContact(match.contact);
+                    }
+                  }}
                   placeholder="e.g. Rahim, Client X"
                   required
                 />
+                <datalist id="debt-people-list">
+                  {knownPeople.map((p) => (
+                    <option key={p.personName} value={p.personName} />
+                  ))}
+                </datalist>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="debt-contact">Contact (optional)</Label>
