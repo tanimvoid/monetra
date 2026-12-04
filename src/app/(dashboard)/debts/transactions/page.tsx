@@ -6,13 +6,14 @@ import { format } from "date-fns";
 import {
   ArrowDownLeft,
   ArrowLeft,
+  ArrowUpDown,
   ArrowUpRight,
   HandCoins,
   History,
-  Loader2,
   Search,
   User,
   Users,
+  X,
 } from "lucide-react";
 import { useFinance } from "@/components/providers/finance-context";
 import { formatCurrency } from "@/lib/currency";
@@ -21,6 +22,15 @@ import type { DebtDirection, DebtDTO } from "@/types/finance";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { cn } from "cn";
 
 interface DebtsResponse {
@@ -37,6 +47,8 @@ interface DebtsResponse {
 
 type GroupingMode = "all" | "person";
 type EventTypeFilter = "all" | "lent" | "borrowed" | "received" | "paid_back";
+type SortField = "date" | "amount";
+type SortDir = "asc" | "desc";
 
 interface DebtTxEvent {
   id: string;
@@ -53,6 +65,8 @@ interface DebtTxEvent {
   note: string;
 }
 
+const PAGE_SIZE = 20;
+
 export default function DebtTransactionsPage() {
   const { preferences, refreshTick } = useFinance();
 
@@ -67,6 +81,9 @@ export default function DebtTransactionsPage() {
   const [eventFilter, setEventFilter] = useState<EventTypeFilter>("all");
   const [personFilter, setPersonFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
+  const [sortField, setSortField] = useState<SortField>("date");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     let active = true;
@@ -89,6 +106,16 @@ export default function DebtTransactionsPage() {
       active = false;
     };
   }, [refreshTick]);
+
+  const toggleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortDir((prev) => (prev === "desc" ? "asc" : "desc"));
+    } else {
+      setSortField(field);
+      setSortDir("desc");
+    }
+    setPage(1);
+  };
 
   const knownPeople = useMemo(() => {
     const map = new Map<string, string>();
@@ -166,10 +193,21 @@ export default function DebtTransactionsPage() {
       }
     }
 
-    return events.sort(
-      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-    );
-  }, [debts, eventFilter, personFilter, search]);
+    return events.sort((a, b) => {
+      const cmp =
+        sortField === "amount"
+          ? a.amountMinor - b.amountMinor
+          : new Date(a.date).getTime() - new Date(b.date).getTime();
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+  }, [debts, eventFilter, personFilter, search, sortDir, sortField]);
+
+  const totalPages = Math.max(1, Math.ceil(allEvents.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedEvents = useMemo(
+    () => allEvents.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [allEvents, safePage]
+  );
 
   const totals = useMemo(() => {
     let lentMinor = 0;
@@ -238,24 +276,32 @@ export default function DebtTransactionsPage() {
         return {
           label: "Lent",
           cls: "bg-amber-600/15 text-amber-700 dark:text-amber-400",
+          isInflow: false,
         };
       case "borrowed":
         return {
           label: "Borrowed",
           cls: "bg-rose-600/15 text-rose-700 dark:text-rose-400",
+          isInflow: true,
         };
       case "received":
         return {
           label: "Received",
           cls: "bg-emerald-600/15 text-emerald-700 dark:text-emerald-400",
+          isInflow: true,
         };
       case "paid_back":
         return {
           label: "Paid Back",
           cls: "bg-blue-600/15 text-blue-700 dark:text-blue-400",
+          isInflow: false,
         };
     }
   };
+
+  const hasFilters = Boolean(
+    search || eventFilter !== "all" || personFilter !== "all"
+  );
 
   return (
     <div className="space-y-6">
@@ -271,7 +317,7 @@ export default function DebtTransactionsPage() {
             </Badge>
           </div>
           <p className="text-sm text-muted-foreground">
-            Dedicated history of all lent, borrowed, received, and repaid entries — completely separate from main transactions and dashboard totals.
+            Standalone ledger of all lent, borrowed, received, and repaid entries — separate from main transactions and dashboard totals.
           </p>
         </div>
 
@@ -328,7 +374,7 @@ export default function DebtTransactionsPage() {
         </div>
       </div>
 
-      {/* Controls */}
+      {/* Controls Bar */}
       <div className="flex flex-col gap-3 rounded-lg border bg-card p-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center rounded-md border bg-muted/40 p-0.5">
@@ -366,7 +412,10 @@ export default function DebtTransactionsPage() {
                 key={f.id}
                 size="sm"
                 variant={eventFilter === f.id ? "secondary" : "ghost"}
-                onClick={() => setEventFilter(f.id)}
+                onClick={() => {
+                  setEventFilter(f.id);
+                  setPage(1);
+                }}
                 className="h-7 px-2.5 text-xs"
               >
                 {f.label}
@@ -375,10 +424,13 @@ export default function DebtTransactionsPage() {
           </div>
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             value={personFilter}
-            onChange={(e) => setPersonFilter(e.target.value)}
+            onChange={(e) => {
+              setPersonFilter(e.target.value);
+              setPage(1);
+            }}
             className="h-8 rounded-md border bg-background px-2.5 text-xs outline-none"
           >
             <option value="all">All People</option>
@@ -393,64 +445,186 @@ export default function DebtTransactionsPage() {
             <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted-foreground" />
             <Input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search person, reason, note..."
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search person, title, note..."
               className="h-8 pl-8 text-xs"
             />
           </div>
+
+          {hasFilters && (
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => {
+                setSearch("");
+                setEventFilter("all");
+                setPersonFilter("all");
+                setPage(1);
+              }}
+              className="gap-1 text-xs text-muted-foreground"
+            >
+              <X className="size-3" />
+              Clear
+            </Button>
+          )}
         </div>
       </div>
 
       {/* Content */}
-      {loading ? (
-        <div className="flex items-center justify-center rounded-lg border bg-card py-16 text-sm text-muted-foreground">
-          <Loader2 className="mr-2 size-4 animate-spin" />
-          Loading debt &amp; loan transactions...
+      {grouping === "all" ? (
+        <div className="rounded-lg border bg-card overflow-hidden">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("date")}
+                      className="inline-flex items-center gap-1 text-xs font-medium hover:text-foreground"
+                    >
+                      Date
+                      <ArrowUpDown className="size-3" />
+                    </button>
+                  </TableHead>
+                  <TableHead className="text-xs">Person</TableHead>
+                  <TableHead className="text-xs">Title</TableHead>
+                  <TableHead className="text-xs">Type</TableHead>
+                  <TableHead className="text-xs">Notes</TableHead>
+                  <TableHead className="text-right">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort("amount")}
+                      className="inline-flex items-center gap-1 text-xs font-medium hover:text-foreground ml-auto"
+                    >
+                      Amount
+                      <ArrowUpDown className="size-3" />
+                    </button>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {loading ? (
+                  Array.from({ length: 6 }).map((_, i) => (
+                    <TableRow key={i}>
+                      <TableCell colSpan={6}>
+                        <Skeleton className="h-7 w-full" />
+                      </TableCell>
+                    </TableRow>
+                  ))
+                ) : paginatedEvents.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="py-12 text-center">
+                      <div className="space-y-2">
+                        <p className="text-xs text-muted-foreground">
+                          No debt transactions match your current filters.
+                        </p>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          render={<Link href="/debts" />}
+                        >
+                          Go to Debts &amp; Loans
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  paginatedEvents.map((ev) => {
+                    const badge = getEventBadge(ev.eventType);
+                    return (
+                      <TableRow key={ev.id} className="text-xs">
+                        <TableCell className="whitespace-nowrap font-mono tabular-nums text-muted-foreground">
+                          {format(new Date(ev.date), "dd MMM yyyy")}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          <div className="font-medium">{ev.personName}</div>
+                          {ev.contact && (
+                            <div className="text-[10px] text-muted-foreground">
+                              {ev.contact}
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell className="max-w-[220px]">
+                          <span className="font-medium truncate block">
+                            {ev.title}
+                          </span>
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          <Badge className={cn("text-[10px]", badge.cls)}>
+                            {badge.label}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="max-w-[260px] text-muted-foreground">
+                          {ev.note ? (
+                            <span className="line-clamp-2">{ev.note}</span>
+                          ) : (
+                            <span className="text-muted-foreground/50">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell
+                          className={cn(
+                            "text-right font-mono tabular-nums font-medium whitespace-nowrap",
+                            badge.isInflow
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : ""
+                          )}
+                        >
+                          {badge.isInflow ? "+" : "-"}
+                          {formatCurrency(ev.amountMinor, ev.currency)}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+          </div>
+
+          <div className="flex items-center justify-between border-t px-4 py-2.5 text-xs text-muted-foreground">
+            <span>
+              Page {safePage} of {totalPages} · {allEvents.length}{" "}
+              {allEvents.length === 1 ? "entry" : "entries"}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={safePage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                Previous
+              </Button>
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={safePage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              >
+                Next
+              </Button>
+            </div>
+          </div>
         </div>
-      ) : allEvents.length === 0 ? (
+      ) : loading ? (
+        <div className="rounded-lg border bg-card p-4 space-y-2">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-10 w-full" />
+          ))}
+        </div>
+      ) : byPerson.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-lg border border-dashed bg-card py-14 text-center">
           <HandCoins className="mb-3 size-9 text-muted-foreground/60" />
           <p className="text-sm font-medium">No debt transactions found</p>
           <p className="mt-1 max-w-sm text-xs text-muted-foreground">
             Add a debt or record a payment in Debts &amp; Loans to see its standalone transaction history here.
           </p>
-          <Button size="sm" className="mt-4" render={<Link href="/debts" />}>
-            Go to Debts &amp; Loans
-          </Button>
-        </div>
-      ) : grouping === "all" ? (
-        <div className="divide-y rounded-lg border bg-card">
-          {allEvents.map((ev) => {
-            const badge = getEventBadge(ev.eventType);
-            return (
-              <div
-                key={ev.id}
-                className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge className={cn("text-[10px]", badge.cls)}>
-                      {badge.label}
-                    </Badge>
-                    <span className="text-sm font-medium">{ev.personName}</span>
-                    <span className="text-xs text-muted-foreground">
-                      · {ev.title}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
-                    <span>{format(new Date(ev.date), "dd MMM yyyy")}</span>
-                    {ev.note && <span className="truncate">{ev.note}</span>}
-                  </div>
-                </div>
-                <div className="font-mono text-sm font-semibold shrink-0">
-                  {formatCurrency(ev.amountMinor, ev.currency)}
-                </div>
-              </div>
-            );
-          })}
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {byPerson.map((group) => {
             const receivableOutstanding = Math.max(
               0,
@@ -463,8 +637,11 @@ export default function DebtTransactionsPage() {
             const netMinor = receivableOutstanding - payableOutstanding;
 
             return (
-              <div key={group.key} className="rounded-lg border bg-card">
-                <div className="flex flex-col gap-2 border-b px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div
+                key={group.key}
+                className="rounded-lg border bg-card overflow-hidden"
+              >
+                <div className="flex flex-col gap-2 border-b bg-muted/20 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <div className="flex items-center gap-2">
                       <User className="size-4 text-muted-foreground" />
@@ -542,36 +719,62 @@ export default function DebtTransactionsPage() {
                   </div>
                 </div>
 
-                <div className="divide-y">
-                  {group.events.map((ev) => {
-                    const badge = getEventBadge(ev.eventType);
-                    return (
-                      <div
-                        key={ev.id}
-                        className="flex flex-col gap-1.5 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Badge className={cn("text-[10px]", badge.cls)}>
-                              {badge.label}
-                            </Badge>
-                            <span className="text-xs font-medium">{ev.title}</span>
-                            <span className="text-[11px] text-muted-foreground">
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead className="text-xs">Date</TableHead>
+                        <TableHead className="text-xs">Title</TableHead>
+                        <TableHead className="text-xs">Type</TableHead>
+                        <TableHead className="text-xs">Notes</TableHead>
+                        <TableHead className="text-right text-xs">
+                          Amount
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {group.events.map((ev) => {
+                        const badge = getEventBadge(ev.eventType);
+                        return (
+                          <TableRow key={ev.id} className="text-xs">
+                            <TableCell className="whitespace-nowrap font-mono tabular-nums text-muted-foreground">
                               {format(new Date(ev.date), "dd MMM yyyy")}
-                            </span>
-                          </div>
-                          {ev.note && (
-                            <p className="mt-0.5 text-xs text-muted-foreground">
-                              {ev.note}
-                            </p>
-                          )}
-                        </div>
-                        <span className="font-mono text-xs font-semibold shrink-0">
-                          {formatCurrency(ev.amountMinor, ev.currency)}
-                        </span>
-                      </div>
-                    );
-                  })}
+                            </TableCell>
+                            <TableCell className="max-w-[220px]">
+                              <span className="font-medium truncate block">
+                                {ev.title}
+                              </span>
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap">
+                              <Badge className={cn("text-[10px]", badge.cls)}>
+                                {badge.label}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="max-w-[280px] text-muted-foreground">
+                              {ev.note ? (
+                                <span className="line-clamp-2">{ev.note}</span>
+                              ) : (
+                                <span className="text-muted-foreground/50">
+                                  —
+                                </span>
+                              )}
+                            </TableCell>
+                            <TableCell
+                              className={cn(
+                                "text-right font-mono tabular-nums font-medium whitespace-nowrap",
+                                badge.isInflow
+                                  ? "text-emerald-600 dark:text-emerald-400"
+                                  : ""
+                              )}
+                            >
+                              {badge.isInflow ? "+" : "-"}
+                              {formatCurrency(ev.amountMinor, ev.currency)}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
                 </div>
               </div>
             );
