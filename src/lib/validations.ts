@@ -264,3 +264,10 @@ export const debtSettlementSchema = z.object({
   date: z.string().min(1, "Date is required"),
   note: z.string().trim().max(300).optional().default(""),
 });
+
+export const debtSettlementUpdateSchema = z.object({
+  settlementId: z.string().trim().min(1, "Settlement ID is required"),
+  amount: z.number().positive("Payment amount must be greater than zero"),
+  date: z.string().min(1, "Date is required"),
+  note: z.string().trim().max(300).optional().default(""),
+});

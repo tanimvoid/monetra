@@ -145,6 +145,7 @@ export default function DebtsPage() {
 
   // History & delete dialogs
   const [historyTarget, setHistoryTarget] = useState<DebtDTO | null>(null);
+  const [editingSettlementId, setEditingSettlementId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DebtDTO | null>(null);
 
   useEffect(() => {
@@ -197,11 +198,46 @@ export default function DebtsPage() {
   };
 
   const openSettleDialog = (d: DebtDTO) => {
+    setEditingSettlementId(null);
     setSettleTarget(d);
     const remMajor = fromMinorUnits(d.remainingMinor, d.currency);
     setSettleAmount(String(remMajor > 0 ? remMajor : fromMinorUnits(d.amountMinor, d.currency)));
     setSettleDate(format(new Date(), "yyyy-MM-dd"));
     setSettleNote("");
+  };
+
+  const openEditSettlement = (
+    d: DebtDTO,
+    s: DebtDTO["settlements"][number]
+  ) => {
+    setHistoryTarget(null);
+    setEditingSettlementId(s.id);
+    setSettleTarget(d);
+    setSettleAmount(String(fromMinorUnits(s.amountMinor, d.currency)));
+    setSettleDate(format(new Date(s.date), "yyyy-MM-dd"));
+    setSettleNote(s.note);
+  };
+
+  const handleDeleteSettlement = async (debtId: string, settlementId: string) => {
+    const res = await fetch(`/api/debts/${debtId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "delete_settlement",
+        settlementId,
+      }),
+    });
+    if (!res.ok) {
+      toast.error("Failed to delete payment");
+      return;
+    }
+    toast.success("Payment deleted");
+    setHistoryTarget((prev) =>
+      prev
+        ? { ...prev, settlements: prev.settlements.filter((s) => s.id !== settlementId) }
+        : null
+    );
+    triggerRefresh();
   };
 
   const handleSaveDebt = async (e: React.FormEvent) => {
@@ -278,12 +314,22 @@ export default function DebtsPage() {
       const res = await fetch(`/api/debts/${settleTarget.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "record_settlement",
-          amount: numericAmount,
-          date: settleDate,
-          note: settleNote.trim(),
-        }),
+        body: JSON.stringify(
+          editingSettlementId
+            ? {
+                action: "update_settlement",
+                settlementId: editingSettlementId,
+                amount: numericAmount,
+                date: settleDate,
+                note: settleNote.trim(),
+              }
+            : {
+                action: "record_settlement",
+                amount: numericAmount,
+                date: settleDate,
+                note: settleNote.trim(),
+              }
+        ),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -291,11 +337,14 @@ export default function DebtsPage() {
         return;
       }
       toast.success(
-        settleTarget.direction === "receivable"
-          ? "Payment received recorded"
-          : "Payment sent recorded"
+        editingSettlementId
+          ? "Payment updated"
+          : settleTarget.direction === "receivable"
+            ? "Payment received recorded"
+            : "Payment sent recorded"
       );
       setSettleTarget(null);
+      setEditingSettlementId(null);
       triggerRefresh();
     } finally {
       setSettling(false);
@@ -1544,9 +1593,11 @@ export default function DebtsPage() {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
-              {settleTarget?.direction === "receivable"
-                ? "Receive Payment"
-                : "Record Repayment"}
+              {editingSettlementId
+                ? "Edit Payment"
+                : settleTarget?.direction === "receivable"
+                  ? "Receive Payment"
+                  : "Record Repayment"}
             </DialogTitle>
             <DialogDescription>
               {settleTarget
@@ -1626,20 +1677,39 @@ export default function DebtsPage() {
             {historyTarget?.settlements.map((s) => (
               <div
                 key={s.id}
-                className="flex items-center justify-between rounded-md border p-2.5 text-xs"
+                className="flex items-center justify-between gap-2 rounded-md border p-2.5 text-xs"
               >
-                <div>
+                <div className="min-w-0 flex-1">
                   <p className="font-medium">
                     {format(new Date(s.date), "dd MMM yyyy")}
-                    {s.accountName ? ` · ${s.accountName}` : ""}
                   </p>
                   {s.note && (
-                    <p className="text-muted-foreground">{s.note}</p>
+                    <p className="text-muted-foreground break-words">{s.note}</p>
                   )}
                 </div>
-                <span className="font-mono font-semibold">
-                  {formatCurrency(s.amountMinor, historyTarget.currency)}
-                </span>
+                <div className="flex items-center gap-1 shrink-0">
+                  <span className="mr-1 font-mono font-semibold">
+                    {formatCurrency(s.amountMinor, historyTarget.currency)}
+                  </span>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="size-7"
+                    title="Edit payment"
+                    onClick={() => openEditSettlement(historyTarget, s)}
+                  >
+                    <Pencil className="size-3.5" />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="size-7 text-destructive hover:text-destructive"
+                    title="Delete payment"
+                    onClick={() => handleDeleteSettlement(historyTarget.id, s.id)}
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                </div>
               </div>
             ))}
           </div>

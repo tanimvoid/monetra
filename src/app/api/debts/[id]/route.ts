@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { requireApiSession } from "@/lib/auth";
 import { getDb, withDbTransaction } from "@/lib/db/mongodb";
-import { debtSettlementSchema, debtUpdateSchema } from "@/lib/validations";
+import {
+  debtSettlementSchema,
+  debtSettlementUpdateSchema,
+  debtUpdateSchema,
+} from "@/lib/validations";
 import { toMinorUnits } from "@/lib/currency";
 import { recordAuditLog } from "@/lib/audit";
 import type { DebtStatus } from "@/types/finance";
@@ -104,6 +108,172 @@ export async function PATCH(
       const msg = err instanceof Error ? err.message : "Failed to record settlement";
       if (msg === "NOT_FOUND") {
         return NextResponse.json({ error: "Debt not found" }, { status: 404 });
+      }
+      return NextResponse.json({ error: msg }, { status: 400 });
+    }
+  }
+
+  if (body?.action === "update_settlement") {
+    const parsed = debtSettlementUpdateSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Validation failed", details: parsed.error.flatten() },
+        { status: 400 }
+      );
+    }
+
+    const sData = parsed.data;
+    const txDate = new Date(sData.date);
+    if (isNaN(txDate.getTime())) {
+      return NextResponse.json({ error: "Invalid payment date" }, { status: 400 });
+    }
+
+    try {
+      const result = await withDbTransaction(async (dbSession, db) => {
+        const debt = await db
+          .collection("debts")
+          .findOne({ _id: new ObjectId(id), userId }, { session: dbSession });
+        if (!debt) throw new Error("NOT_FOUND");
+
+        const existingSettlements = Array.isArray(debt.settlements)
+          ? (debt.settlements as Record<string, unknown>[])
+          : [];
+        const idx = existingSettlements.findIndex(
+          (s) => String(s.id ?? "") === sData.settlementId
+        );
+        if (idx === -1) throw new Error("SETTLEMENT_NOT_FOUND");
+
+        const currency = String(debt.currency ?? "INR").toUpperCase();
+        const nextAmountMinor = toMinorUnits(sData.amount, currency);
+        const updatedSettlements = existingSettlements.map((s, i) =>
+          i === idx
+            ? {
+                ...s,
+                amountMinor: nextAmountMinor,
+                date: txDate,
+                note: sData.note ?? "",
+              }
+            : s
+        );
+
+        const nextSettledMinor = updatedSettlements.reduce(
+          (sum, s) => sum + Number(s.amountMinor ?? 0),
+          0
+        );
+        const amountMinor = Number(debt.amountMinor ?? 0);
+        const nextStatus: DebtStatus =
+          debt.status === "forgiven"
+            ? "forgiven"
+            : nextSettledMinor >= amountMinor
+              ? "settled"
+              : nextSettledMinor > 0
+                ? "partial"
+                : "open";
+
+        await db.collection("debts").updateOne(
+          { _id: debt._id, userId },
+          {
+            $set: {
+              settlements: updatedSettlements,
+              settledMinor: nextSettledMinor,
+              status: nextStatus,
+              updatedAt: new Date(),
+            },
+          },
+          { session: dbSession }
+        );
+
+        await recordAuditLog({
+          userId,
+          entityType: "debt",
+          entityId: id,
+          action: "updated",
+          summary: `Updated payment on "${debt.title}" (${debt.personName}) to ${currency} ${(nextAmountMinor / 100).toFixed(2)}`,
+          db,
+          session: dbSession,
+        });
+
+        return { settledMinor: nextSettledMinor, status: nextStatus };
+      });
+
+      return NextResponse.json(result);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to update payment";
+      if (msg === "NOT_FOUND" || msg === "SETTLEMENT_NOT_FOUND") {
+        return NextResponse.json({ error: "Payment record not found" }, { status: 404 });
+      }
+      return NextResponse.json({ error: msg }, { status: 400 });
+    }
+  }
+
+  if (body?.action === "delete_settlement") {
+    const settlementId = typeof body?.settlementId === "string" ? body.settlementId : "";
+    if (!settlementId) {
+      return NextResponse.json({ error: "Settlement ID is required" }, { status: 400 });
+    }
+
+    try {
+      const result = await withDbTransaction(async (dbSession, db) => {
+        const debt = await db
+          .collection("debts")
+          .findOne({ _id: new ObjectId(id), userId }, { session: dbSession });
+        if (!debt) throw new Error("NOT_FOUND");
+
+        const existingSettlements = Array.isArray(debt.settlements)
+          ? (debt.settlements as Record<string, unknown>[])
+          : [];
+        const updatedSettlements = existingSettlements.filter(
+          (s) => String(s.id ?? "") !== settlementId
+        );
+        if (updatedSettlements.length === existingSettlements.length) {
+          throw new Error("SETTLEMENT_NOT_FOUND");
+        }
+
+        const nextSettledMinor = updatedSettlements.reduce(
+          (sum, s) => sum + Number(s.amountMinor ?? 0),
+          0
+        );
+        const amountMinor = Number(debt.amountMinor ?? 0);
+        const nextStatus: DebtStatus =
+          debt.status === "forgiven"
+            ? "forgiven"
+            : nextSettledMinor >= amountMinor
+              ? "settled"
+              : nextSettledMinor > 0
+                ? "partial"
+                : "open";
+
+        await db.collection("debts").updateOne(
+          { _id: debt._id, userId },
+          {
+            $set: {
+              settlements: updatedSettlements,
+              settledMinor: nextSettledMinor,
+              status: nextStatus,
+              updatedAt: new Date(),
+            },
+          },
+          { session: dbSession }
+        );
+
+        await recordAuditLog({
+          userId,
+          entityType: "debt",
+          entityId: id,
+          action: "deleted",
+          summary: `Deleted a payment from "${debt.title}" (${debt.personName})`,
+          db,
+          session: dbSession,
+        });
+
+        return { settledMinor: nextSettledMinor, status: nextStatus };
+      });
+
+      return NextResponse.json(result);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to delete payment";
+      if (msg === "NOT_FOUND" || msg === "SETTLEMENT_NOT_FOUND") {
+        return NextResponse.json({ error: "Payment record not found" }, { status: 404 });
       }
       return NextResponse.json({ error: msg }, { status: 400 });
     }
