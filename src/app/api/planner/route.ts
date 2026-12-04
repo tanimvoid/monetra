@@ -136,6 +136,21 @@ export async function GET(req: NextRequest) {
     };
   });
 
+  // Sort active/unpaid items first, then fully paid (converted), then skipped
+  const statusRank = (item: (typeof items)[number]) => {
+    if (item.status === "skipped") return 2;
+    if (item.status === "converted" || item.remainingMinor <= 0) return 1;
+    return 0;
+  };
+  items.sort((a, b) => {
+    const rankDiff = statusRank(a) - statusRank(b);
+    if (rankDiff !== 0) return rankDiff;
+    const dueA = a.dueDay ?? 99;
+    const dueB = b.dueDay ?? 99;
+    if (dueA !== dueB) return dueA - dueB;
+    return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+  });
+
   const activeLiquidBalanceMinor = accounts.reduce(
     (s, a) => s + Number(a.currentBalanceMinor ?? 0),
     0
